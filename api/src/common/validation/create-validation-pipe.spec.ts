@@ -1,6 +1,8 @@
 import type { ValidationError } from 'class-validator';
 import { describe, expect, it } from 'vitest';
-import { flattenValidationErrors } from './create-validation-pipe';
+import { ListGamesQueryDto } from '../../modules/games/dto/list-games-query.dto';
+import { UpsertReviewDto } from '../../modules/reviews/dto/upsert-review.dto';
+import { createValidationPipe, flattenValidationErrors } from './create-validation-pipe';
 
 function validationError(
   property: string,
@@ -40,4 +42,20 @@ describe('flattenValidationErrors', () => {
   it('returns nothing for no errors', () => {
     expect(flattenValidationErrors([])).toEqual([]);
   });
+});
+
+describe('createValidationPipe', () => {
+  it.each([
+    ['query', ListGamesQueryDto, { q: 'ab\0' }, 'q'],
+    ['body', UpsertReviewDto, { rating: 5, body: 'Great game\0, truly' }, 'body'],
+  ] as const)(
+    'rejects a NUL character in the %s, which PostgreSQL cannot store',
+    async (type, metatype, value, field) => {
+      await expect(
+        createValidationPipe().transform(value, { type, metatype }),
+      ).rejects.toMatchObject({
+        errors: [{ field, message: `${field} must not contain the NUL character` }],
+      });
+    },
+  );
 });
