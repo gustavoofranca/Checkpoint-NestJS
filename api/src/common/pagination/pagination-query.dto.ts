@@ -3,6 +3,9 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const MAX_PAGE_SIZE = 50;
+// Must fit every cursor this API issues. The longest holds a 200-character title sort key: JSON
+// can spend 6 bytes on a character and base64url adds a third, about 1,700 characters.
+const MAX_CURSOR_LENGTH = 2048;
 
 // Every list endpoint takes these two parameters; there is no offset and no total count.
 export class PaginationQueryDto {
@@ -18,7 +21,7 @@ export class PaginationQueryDto {
   })
   @IsOptional()
   @IsString()
-  @MaxLength(512)
+  @MaxLength(MAX_CURSOR_LENGTH)
   @Matches(/^[A-Za-z0-9_-]+$/, { message: 'cursor must be base64url' })
   cursor?: string;
 }
