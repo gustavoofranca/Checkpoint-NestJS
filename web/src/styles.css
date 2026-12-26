@@ -116,8 +116,8 @@
   }
 
   /* Cross-fade between pages; the game art keeps its own name and morphs from card to header. */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
+  ::view-transition-old(.page),
+  ::view-transition-new(.page) {
     animation-duration: 180ms;
   }
   ::view-transition-group(*) {

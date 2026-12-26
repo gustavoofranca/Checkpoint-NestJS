@@ -1,10 +1,12 @@
-import { Link, Outlet } from 'react-router';
+import { ViewTransition } from 'react';
+import { Link, Outlet, useLocation } from 'react-router';
 import { SaveToast } from '../save-indicator/SaveToast';
 import { AccountMenu } from './AccountMenu';
 import { Wordmark } from './LogoMark';
 import { SearchField } from './SearchField';
 
 export function Layout() {
+  const { pathname } = useLocation();
   return (
     <div className="min-h-screen overflow-x-clip">
       <a
@@ -25,7 +27,11 @@ export function Layout() {
         </div>
       </header>
       <main id="main" className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 sm:py-8">
-        <Outlet />
+        {/* Cross-fade between pages. Keyed by path, so a filter change, which stays on the page,
+            does not fade. */}
+        <ViewTransition key={pathname} default="page" update="none">
+          <Outlet />
+        </ViewTransition>
       </main>
       <SaveToast />
     </div>

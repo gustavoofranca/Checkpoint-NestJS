@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ViewTransition } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '../api/api-error';
 import { gameQuery } from '../api/queries';
@@ -59,14 +60,15 @@ function Game({ game }: { game: GameDetail }) {
           <div className="absolute inset-0 bg-gradient-to-b from-bg/40 via-bg/80 to-bg" />
         </div>
         <div className="grid gap-6 md:grid-cols-[minmax(0,460px)_1fr]">
-          <img
-            src={game.headerImageUrl}
-            alt=""
-            width={HEADER_WIDTH}
-            height={HEADER_HEIGHT}
-            style={{ viewTransitionName: artTransitionName(game.slug) }}
-            className="aspect-[460/215] h-auto w-full rounded-card border border-border bg-raised object-cover shadow-xl shadow-black/40"
-          />
+          <ViewTransition name={artTransitionName(game.slug)} default="none" share="auto">
+            <img
+              src={game.headerImageUrl}
+              alt=""
+              width={HEADER_WIDTH}
+              height={HEADER_HEIGHT}
+              className="aspect-[460/215] h-auto w-full rounded-card border border-border bg-raised object-cover shadow-xl shadow-black/40"
+            />
+          </ViewTransition>
           <div className="flex flex-col gap-3">
             <h1 className="font-display text-2xl font-extrabold">{game.title}</h1>
             <RatingSummary average={game.rating.average} count={game.rating.count} />
