@@ -17,9 +17,12 @@ where scripts can read it. `docs/SECURITY.md` rules out tokens in URLs and in `l
   Sent in a cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`.
 - **Rotation**: each refresh revokes the presented token and issues its successor in the same
   family, in one transaction. The revocation is a conditional update
-  (`WHERE revoked_at IS NULL AND expires_at > now()`); under PostgreSQL's READ COMMITTED a
-  concurrent update of the same row waits and then re-checks the condition, so exactly one
-  request can claim a token.
+  (`WHERE revoked_at IS NULL AND expires_at > now()`), so exactly one request can claim a
+  token.
+- **One writer per family**: rotation, logout and reuse detection first take a transaction
+  advisory lock on the family (`pg_advisory_xact_lock`). The row condition alone is not enough:
+  under PostgreSQL's READ COMMITTED a revocation that runs while a rotation is still uncommitted
+  does not see the successor, which would stay valid after a 204 logout or a detected reuse.
 - **Reuse detection**: a token that cannot be claimed because it was already revoked means a
   copy is being replayed. The whole family is revoked, which ends both the legitimate and the
   stolen session.
