@@ -126,7 +126,7 @@ function Filters({ filters, onChange }: FiltersProps) {
           onChange={(event) => {
             onChange('sort', event.target.value);
           }}
-          className="h-9 rounded-control border border-border bg-surface px-2 text-sm text-text hover:border-muted"
+          className="h-9 rounded-control border border-control bg-surface px-2 text-sm text-text hover:border-muted"
         >
           {SORTS.map((option) => (
             <option key={option.value} value={option.value}>

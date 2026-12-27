@@ -102,7 +102,7 @@ export function SearchField() {
         maxLength={64}
         autoComplete="off"
         aria-keyshortcuts="/"
-        className="h-9 w-full rounded-control border border-border bg-surface pr-9 pl-9 text-sm text-text transition-colors duration-150 ease-out placeholder:text-muted hover:border-muted"
+        className="h-9 w-full rounded-control border border-control bg-surface pr-9 pl-9 text-sm text-text transition-colors duration-150 ease-out placeholder:text-muted hover:border-muted"
       />
       <kbd
         aria-hidden

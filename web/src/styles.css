@@ -11,6 +11,8 @@
   --color-surface: #131318;
   --color-raised: #1b1b22;
   --color-border: #26262f;
+  /* The edge of a form control, which has to be seen to be used: 3:1 on the page and on cards. */
+  --color-control: #616170;
   --color-text: #ededf2;
   --color-muted: #9a9aab;
   --color-accent: #c8f031;

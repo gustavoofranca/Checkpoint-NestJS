@@ -102,7 +102,7 @@ function Form({ slug, existing, onSend }: FormProps) {
           maxLength={BODY_MAX}
           aria-invalid={touched && bodyError !== undefined}
           aria-describedby="review-body-message"
-          className="rounded-control border border-border bg-bg p-3 text-sm text-text hover:border-muted aria-invalid:border-danger"
+          className="rounded-control border border-control bg-bg p-3 text-sm text-text hover:border-muted aria-invalid:border-danger"
         />
         <p
           id="review-body-message"

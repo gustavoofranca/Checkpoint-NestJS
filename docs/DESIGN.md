@@ -45,6 +45,7 @@ the only theme. Grey is the rule and colour the exception.
 | Surface | `#131318` | Cards, panels |
 | Surface raised | `#1b1b22` | Hover, menus, inputs |
 | Border | `#26262f` | 1 px borders |
+| Control border | `#616170` | Edge of inputs, selects and empty rating segments; 3.0:1 on surface, 3.2:1 on the background |
 | Text | `#ededf2` | 16.8:1 on the background |
 | Text muted | `#9a9aab` | 7.1:1 on the background, 6.2:1 on raised |
 | Accent ("volt") | `#c8f031`, hover `#d6f75e`, tint at 12% | Primary actions, focus, ratings, the mark. Text on it is the background colour (14.9:1); white would be 1.3:1 |
