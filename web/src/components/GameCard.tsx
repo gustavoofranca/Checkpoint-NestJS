@@ -31,8 +31,11 @@ export function GameCard({ game, featured = false }: GameCardProps) {
     >
       <Link
         to={`/games/${game.slug}`}
-        onClick={() => {
-          setOpening(true);
+        onClick={(event) => {
+          // With a modifier held the game opens in another tab or window: this page stays.
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            setOpening(true);
+          }
         }}
         className="block focus-visible:outline-offset-[-2px]"
       >
