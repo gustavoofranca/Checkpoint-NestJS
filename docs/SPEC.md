@@ -145,7 +145,8 @@ own review. Keep it that way.
 - One request at a time, with a delay between requests that stays well under the limit, and
   exponential backoff with a retry cap on 429 and 5xx.
 - Each response is validated with a schema before use. Invalid or missing entries are counted
-  in `gamesFailed` and skipped; one bad game never fails the run.
+  in `gamesFailed` and skipped; one bad game does not fail the run. A run that skips games and
+  writes none ends as `FAILED`.
 - Upsert by `steamAppId`. Genres are upserted by name.
 - When the run ends, the catalog cache is invalidated.
 - A seed command loads a bundled snapshot so the project works offline and in CI without

@@ -22,8 +22,9 @@ export const DEFAULT_SYNC_OPTIONS: SyncOptions = {
 };
 
 // One pass over the curated list, one game at a time. A game Steam has no data for, or whose data
-// fails validation, is counted and skipped: one bad game never fails the run. Steam being
-// unreachable after the client's retries stops the run, which is recorded as FAILED.
+// fails validation, is counted and skipped, and the run goes on. The run is recorded as FAILED when
+// Steam is still unreachable after the client's retries, which stops it, or when it skipped games
+// and wrote none.
 @Injectable()
 export class SyncRunner {
   private readonly logger = new Logger(SyncRunner.name);
@@ -56,6 +57,13 @@ export class SyncRunner {
         return counts;
       }
       throw error;
+    }
+    if (counts.gamesProcessed === 0 && counts.gamesFailed > 0) {
+      // A success here would reset the "no success in 26 hours" alert (docs/adr/0011).
+      const reason = `No game was written: ${String(counts.gamesFailed)} skipped.`;
+      this.logger.error(`Sync run ${runId} failed: ${reason}`);
+      await this.runs.fail(runId, counts, reason);
+      return counts;
     }
     await this.runs.succeed(runId, counts);
     await this.invalidateIfChanged(counts);
