@@ -199,6 +199,30 @@ describe('seedDatabase with the bundled snapshot', () => {
     expect(await prisma.libraryEntry.count({ where: { userId: other.id } })).toBe(0);
   });
 
+  it.each([
+    ['username', { email: 'other@example.test', username: 'demo_ana' }],
+    ['email', { email: 'ana@checkpoint.test', username: 'other' }],
+  ])(
+    'writes nothing under an account that only took a demo %s, and seeds the other demo user',
+    async (_field, taken) => {
+      const other = await prisma.user.create({
+        data: { ...taken, passwordHash: demoPasswordHash },
+      });
+
+      const report = await seedDatabase(prisma, snapshot, demoPasswordHash);
+
+      expect(await prisma.review.count({ where: { userId: other.id } })).toBe(0);
+      expect(await prisma.libraryEntry.count({ where: { userId: other.id } })).toBe(0);
+      expect(report).toMatchObject({
+        demoUsersCreated: 1,
+        demoReviewsCreated: DEMO_REVIEWS.filter((review) => review.username === 'demo_bruno')
+          .length,
+        demoLibraryEntriesCreated: DEMO_LIBRARY.filter((entry) => entry.username === 'demo_bruno')
+          .length,
+      });
+    },
+  );
+
   it('creates demo users who can sign in with the configured password', async () => {
     await seedDatabase(prisma, snapshot, demoPasswordHash);
 

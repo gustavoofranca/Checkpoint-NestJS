@@ -208,21 +208,27 @@ export async function seedDatabase(
   };
 }
 
+// The accounts that are demo users: email and username both match. An account that only took one of
+// the two belongs to someone else, so the seed writes nothing under it and skips that demo user.
+function findDemoUsers(prisma: PrismaClient): Promise<{ id: string; username: string }[]> {
+  return prisma.user.findMany({
+    where: { OR: DEMO_USERS.map(({ email, username }) => ({ email, username })) },
+    select: { id: true, username: true },
+  });
+}
+
 // Creates each demo review that does not exist yet, never touching one that does: a re-run keeps
 // whatever a demo account changed in the app. Each write locks the game row and recomputes its
 // rating, like a review written through the API. The catalog cache is not cleared: cached pages
 // show the new ratings once they expire (5 to 10 minutes).
 async function seedDemoReviews(prisma: PrismaClient): Promise<number> {
-  const users = await prisma.user.findMany({
-    where: { username: { in: DEMO_USERS.map((user) => user.username) } },
-    select: { id: true, username: true },
-  });
+  const users = await findDemoUsers(prisma);
   const userIds = new Map(users.map((user) => [user.username, user.id]));
   let created = 0;
   for (const review of DEMO_REVIEWS) {
     const userId = userIds.get(review.username);
     if (userId === undefined) {
-      throw new Error(`Demo user ${review.username} is missing`);
+      continue;
     }
     const wrote = await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -250,14 +256,9 @@ async function seedDemoReviews(prisma: PrismaClient): Promise<number> {
   return created;
 }
 
-// Adds the demo library entries that do not exist yet, keeping any status changed in the app. An
-// account must match a demo user's email and username, so one that only took a demo username
-// keeps its library as it is.
+// Adds the demo library entries that do not exist yet, keeping any status changed in the app.
 async function seedDemoLibrary(prisma: PrismaClient): Promise<number> {
-  const users = await prisma.user.findMany({
-    where: { OR: DEMO_USERS.map(({ email, username }) => ({ email, username })) },
-    select: { id: true, username: true },
-  });
+  const users = await findDemoUsers(prisma);
   const games = await prisma.game.findMany({
     where: { steamAppId: { in: DEMO_LIBRARY.map((entry) => entry.steamAppId) } },
     select: { id: true, steamAppId: true },
