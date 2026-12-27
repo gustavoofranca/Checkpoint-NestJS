@@ -108,7 +108,8 @@ function Game({ game }: { game: GameDetail }) {
         <aside className="flex flex-col gap-4 lg:order-last">
           {state.status === 'signed-in' && (
             <>
-              <LibraryStatusControl game={game} />
+              {/* Keyed by account: what one person's change reported is not the next one's. */}
+              <LibraryStatusControl key={state.account.id} game={game} />
               <ReviewForm slug={game.slug} />
             </>
           )}
