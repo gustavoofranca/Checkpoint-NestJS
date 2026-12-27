@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 const DEBOUNCE_MS = 300;
@@ -45,12 +45,20 @@ export function SearchField() {
     }
   }
 
-  useEffect(() => {
+  // A layout effect, so that leaving the page cancels the timer as the new one is committed. A
+  // page change is a view transition (Layout), and React keeps passive cleanups until it has
+  // finished animating, which is after the timer has fired.
+  useLayoutEffect(() => {
     const query = value.trim();
     if (query === current) {
       return;
     }
+    const typedOn = window.location.pathname + window.location.search;
     const timer = setTimeout(() => {
+      // The browser's address moves before the new page is committed: the visitor has left.
+      if (window.location.pathname + window.location.search !== typedOn) {
+        return;
+      }
       const next = new URLSearchParams(location.pathname === '/' ? params : undefined);
       if (query === '') {
         next.delete('q');

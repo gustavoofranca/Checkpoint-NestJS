@@ -7,6 +7,7 @@ import { gameQuery } from '../api/queries';
 import type { GameDetail } from '../api/types';
 import { GamePage } from '../pages/GamePage';
 import { fakeApi, json } from '../test/fake-api';
+import { removeViewTransitions, stubViewTransitions } from '../test/view-transitions';
 import { artTransitionName, GameCard } from './GameCard';
 
 const hades: GameDetail = {
@@ -30,36 +31,17 @@ function sharedImages(): HTMLImageElement[] {
   );
 }
 
-// jsdom has neither View Transitions nor layout. This stands in for the browser: it records which
-// images carry the shared name in the two states a browser would snapshot.
+// Records which images carry the shared name in the two states a browser would snapshot.
 function recordViewTransitions() {
   const snapshots: { before: HTMLImageElement[]; after: HTMLImageElement[] }[] = [];
-  // The browser API takes either the DOM update itself or an object holding it.
-  const startViewTransition = (argument: (() => unknown) | { update: () => unknown }) => {
-    const update = typeof argument === 'function' ? argument : argument.update;
-    const before = sharedImages();
-    // As in a browser, the update runs after this call has returned.
-    const done = Promise.resolve()
-      .then(update)
-      .then(() => {
+  stubViewTransitions({
+    onStart: () => {
+      const before = sharedImages();
+      return () => {
         snapshots.push({ before, after: sharedImages() });
-      });
-    return {
-      ready: done,
-      finished: done,
-      updateCallbackDone: done,
-      skipTransition: () => undefined,
-    };
-  };
-  Object.defineProperties(document, {
-    startViewTransition: { configurable: true, value: startViewTransition },
-    fonts: { configurable: true, value: { status: 'loaded', ready: Promise.resolve() } },
+      };
+    },
   });
-  Object.defineProperties(document.documentElement, {
-    getAnimations: { configurable: true, value: () => [] },
-    animate: { configurable: true, value: () => ({}) },
-  });
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
   return snapshots;
 }
 
@@ -95,10 +77,7 @@ function renderListedTwice() {
 describe('GameCard', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    Reflect.deleteProperty(document, 'startViewTransition');
-    Reflect.deleteProperty(document, 'fonts');
-    Reflect.deleteProperty(document.documentElement, 'getAnimations');
-    Reflect.deleteProperty(document.documentElement, 'animate');
+    removeViewTransitions();
   });
 
   it('morphs only the opened card into the header, even when the game is listed twice', async () => {
