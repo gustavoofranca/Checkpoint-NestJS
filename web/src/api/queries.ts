@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { saveIndicator } from '../save-indicator/save-indicator';
+import { session } from '../session/session-store';
 import { api, expectNoContent, orNull, unwrap } from './client';
 import type { GameSort, LibraryEntry, LibraryStatus, Review } from './types';
 
@@ -121,6 +122,15 @@ export function profileQuery(username: string) {
   });
 }
 
+// Called as a mutation starts. The account queries carry no account in their keys, so an answer
+// that arrives after another account took over the screen would be written into its data: the
+// callbacks ask this before writing. It is taken per mutation, not per render, because a pending
+// mutation is handed the callbacks of later renders.
+function sameAccountCheck(): () => boolean {
+  const startedBy = session.accountId();
+  return () => session.accountId() === startedBy;
+}
+
 // A review changes the game's rating, its review list and the author's profile.
 function useInvalidateAfterReview(slug: string) {
   const client = useQueryClient();
@@ -145,12 +155,15 @@ export function useSaveReview(slug: string) {
       ),
     onMutate: () => {
       saveIndicator.start();
+      return { sameAccount: sameAccountCheck() };
     },
     onSettled: (_saved, error) => {
       saveIndicator.finish(error === null);
     },
-    onSuccess: async (saved: Review) => {
-      client.setQueryData(ownReviewQuery(slug).queryKey, saved);
+    onSuccess: async (saved: Review, _review, { sameAccount }) => {
+      if (sameAccount()) {
+        client.setQueryData(ownReviewQuery(slug).queryKey, saved);
+      }
       await invalidate();
     },
   });
@@ -166,12 +179,15 @@ export function useDeleteReview(slug: string) {
       ),
     onMutate: () => {
       saveIndicator.start();
+      return { sameAccount: sameAccountCheck() };
     },
     onSettled: (_result, error) => {
       saveIndicator.finish(error === null);
     },
-    onSuccess: async () => {
-      client.setQueryData(ownReviewQuery(slug).queryKey, null);
+    onSuccess: async (_result, _variables, { sameAccount }) => {
+      if (sameAccount()) {
+        client.setQueryData(ownReviewQuery(slug).queryKey, null);
+      }
       await invalidate();
     },
   });
@@ -195,17 +211,20 @@ export function useSetLibraryStatus(game: LibraryEntry['game']) {
             }),
           ),
     onMutate: async (status) => {
+      const sameAccount = sameAccountCheck(); // before any await
       saveIndicator.start();
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData(key);
       const optimistic: LibraryEntry | null =
         status === null ? null : { game, status, updatedAt: new Date().toISOString() };
       client.setQueryData(key, () => optimistic);
-      return { previous };
+      return { previous, sameAccount };
     },
     onError: (_error, _status, context) => {
-      const previous = context?.previous ?? null;
-      client.setQueryData(key, () => previous);
+      if (context?.sameAccount() === true) {
+        const previous = context.previous ?? null;
+        client.setQueryData(key, () => previous);
+      }
     },
     onSettled: async (_entry, error) => {
       saveIndicator.finish(error === null);

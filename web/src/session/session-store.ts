@@ -40,6 +40,11 @@ export class SessionStore {
 
   readonly getSnapshot = (): SessionState => this.state;
 
+  // Who is on screen, or null when nobody is signed in.
+  accountId(): string | null {
+    return this.state.status === 'signed-in' ? this.state.account.id : null;
+  }
+
   // The token for the next API request, renewed first when it is about to expire.
   readonly tokenForRequest = async (): Promise<string | null> => {
     const askedBy = this.accountId();
@@ -98,10 +103,6 @@ export class SessionStore {
     } finally {
       this.clear();
     }
-  }
-
-  private accountId(): string | null {
-    return this.state.status === 'signed-in' ? this.state.account.id : null;
   }
 
   // The token and the account it belongs to change together. Every tab shares the refresh cookie,
