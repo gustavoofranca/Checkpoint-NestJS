@@ -24,9 +24,11 @@ const MIN_QUERY_LENGTH = 2;
 function readFilters(params: URLSearchParams): CatalogFilters {
   const sort = SORTS.find((option) => option.value === params.get('sort'))?.value ?? 'newest';
   const q = (params.get('q') ?? '').trim();
+  // Counted as the API counts: in code points, and without the variation selector that follows
+  // some emoji (a red heart is two code points and one character).
+  const length = Array.from(q.replace(/\uFE0E|\uFE0F/g, '')).length;
   return {
-    // Counted in code points, as the API counts: one emoji is one character, not two.
-    q: Array.from(q).length < MIN_QUERY_LENGTH ? '' : q,
+    q: length < MIN_QUERY_LENGTH ? '' : q,
     genre: params.get('genre') ?? '',
     sort,
   };

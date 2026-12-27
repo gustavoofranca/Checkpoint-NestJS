@@ -21,7 +21,8 @@ const HADES: GameSummary = {
   price: null,
 };
 
-// The API's rule for q, from ListGamesQueryDto: at least 2 characters after trimming.
+// The API's rule for q, from ListGamesQueryDto: at least 2 characters after trimming, counted by
+// validator.js, which does not count a variation selector that follows a character.
 function catalogApi() {
   const searches: string[] = [];
   fakeApi({
@@ -30,7 +31,8 @@ function catalogApi() {
       const q = new URL(request.url).searchParams.get('q');
       if (q !== null) {
         searches.push(q);
-        if (Array.from(q.trim()).length < 2) {
+        const counted = q.trim().replace(/([^\uFE0E\uFE0F])[\uFE0E\uFE0F]/g, '$1');
+        if (Array.from(counted).length < 2) {
           return problem(400, 'The request contains invalid fields.');
         }
       }
@@ -110,19 +112,23 @@ describe('CatalogPage', () => {
     expect(searches).toEqual([]);
   });
 
-  // A shared or hand-written address: one letter, one letter between spaces, one emoji (which
-  // the API counts as one character although JavaScript gives it a length of two).
-  it.each(['/?q=h', '/?q=%20h%20', '/?q=%F0%9F%8E%AE'])(
-    'opens %s as the catalog without a search',
-    async (path) => {
-      const searches = catalogApi();
-      renderCatalog(path);
+  // A shared or hand-written address: one letter, one letter between spaces, and single emoji that
+  // JavaScript counts as longer than the API does: a gamepad, a red heart and a joystick, the last
+  // two followed by a variation selector.
+  it.each([
+    '/?q=h',
+    '/?q=%20h%20',
+    '/?q=%F0%9F%8E%AE',
+    '/?q=%E2%9D%A4%EF%B8%8F',
+    '/?q=%F0%9F%95%B9%EF%B8%8F',
+  ])('opens %s as the catalog without a search', async (path) => {
+    const searches = catalogApi();
+    renderCatalog(path);
 
-      expect(await screen.findByRole('heading', { name: 'Hades' })).toBeTruthy();
-      expect(screen.queryByRole('alert')).toBeNull();
-      expect(searches).toEqual([]);
-    },
-  );
+    expect(await screen.findByRole('heading', { name: 'Hades' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(searches).toEqual([]);
+  });
 
   // Coming back to a list cached a minute ago: it is refreshed, and "Load more" is already in view.
   it.each(['Hades, renamed', HADES.title])(
