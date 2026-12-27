@@ -15,6 +15,26 @@ each phase, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 - Fix: a clone on Windows gets LF line endings, and the e2e setup starts there
 - Docs: rate limits are per route and count successful logins; the registration 409 is recorded
   as an accepted risk
+- Fix (web): a tab no longer shows one account while sending another's token, or writes a late
+  answer into the next account's data
+- Fix (web): two tabs refreshing at once no longer end the session, in browsers with Web Locks,
+  and a passing error on refresh no longer signs the user out
+- Fix (web): a sign-in that fails halfway ends its session, a failed sign-out is reported with a
+  retry, and a sign-up whose login fails says the account exists
+- Fix (web): a one-letter search no longer replaces the catalog with an error, a space typed
+  before a pause stays, and a pending search no longer pulls the visitor back from another page
+- Fix (web): a new page opens at its top, "load more" no longer cancels a refresh of the catalog,
+  and a capital letter in a game or profile address reads as not found
+- Fix (web): a failed refresh keeps the page and the review draft, a failed library change no
+  longer leaves an unsaved status on screen, and the save toast reports a failure among
+  overlapping saves
+- Fix (web): keyboard focus is kept after publishing, deleting or removing and moves to the first
+  invalid field, and a search that finds nothing is announced
+- Fix (web): form controls have a 3:1 edge, the sticky header no longer hides the focused element,
+  "Sign up" stays out of the header on phones, and the account menu no longer trips the Content
+  Security Policy
+- Known: the `/` search shortcut cannot be turned off; it and the other open items are in
+  [docs/PROGRESS.md](docs/PROGRESS.md)
 
 ## 1.0.0 — 2026-11-03
 

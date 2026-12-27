@@ -187,9 +187,10 @@ cd api && npm run test:cov   # unit and e2e tests, against PostgreSQL and Redis 
 cd web && npm test           # tests in jsdom
 ```
 
-The API has 396 tests: unit tests beside the code, and e2e tests that go through HTTP against a
-real PostgreSQL and Redis. Coverage is 98.05% of lines and 86.28% of branches, with 85% enforced
-for both. The web app has 15 tests (components, the session store and error handling). CI also runs lint, type checks, `npm audit`, a
+The API has unit tests beside the code, and e2e tests that go through HTTP against a real
+PostgreSQL and Redis. At 1.0.0 there were 396, covering 98.05% of lines and 86.28% of branches;
+85% is enforced for both. The web app has 106 tests (components, pages, the session store, data
+hooks, the save indicator and error handling). CI also runs lint, type checks, `npm audit`, a
 secret scan, CodeQL, a drift check of the committed OpenAPI document and a build of both
 production images. How the tests are organised: [api/test/README.md](api/test/README.md).
 
@@ -260,6 +261,8 @@ author reviewed each phase before it was merged. The log of each phase is in
   has an account. Accepted: closing it needs email verification, and the API sends no email
   ([security review](docs/SECURITY-REVIEW.md#accepted-risks)).
 - Admin actions have no UI; they are API only.
+- In the web app, `/` focuses the search and the shortcut cannot be turned off (WCAG 2.1.4). The
+  other open items are in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## License
 
