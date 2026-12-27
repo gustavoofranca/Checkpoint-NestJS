@@ -67,7 +67,17 @@ export class SessionStore {
 
   async signUp(email: string, username: string, password: string): Promise<void> {
     await unwrap(authApi.POST('/api/v1/auth/register', { body: { email, username, password } }));
-    await this.signIn(email, password);
+    try {
+      await this.signIn(email, password);
+    } catch (error) {
+      // Sending the form again would only be told that the email or username is taken.
+      const cause = error instanceof ApiError ? error : undefined;
+      throw new ApiError(
+        cause?.status ?? 0,
+        'Your account was created. Sign in to continue.',
+        cause?.requestId,
+      );
+    }
   }
 
   signOut(): Promise<void> {

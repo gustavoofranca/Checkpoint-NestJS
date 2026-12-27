@@ -113,6 +113,20 @@ describe('SessionStore', () => {
     expect(await store.tokenForRequest()).toBeNull();
   });
 
+  it('says the account exists when only the sign-in after the sign-up fails', async () => {
+    fakeApi({
+      'POST /api/v1/auth/register': () => json(201, ACCOUNT),
+      'POST /api/v1/auth/login': () => problem(503, 'Not now.', 'req-7'),
+    });
+    const store = new SessionStore();
+
+    await expect(store.signUp(ACCOUNT.email, ACCOUNT.username, PASSWORD)).rejects.toMatchObject({
+      status: 503,
+      message: 'Your account was created. Sign in to continue.',
+      requestId: 'req-7',
+    });
+  });
+
   it('forgets the token on sign-out even when the API cannot be reached', async () => {
     fakeApi({
       'POST /api/v1/auth/login': () => token('access-1'),
