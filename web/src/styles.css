@@ -117,6 +117,14 @@
     outline-offset: 2px;
   }
 
+  /* The sticky header (56 px and its border) covers the top of the window: what takes the focus in
+     the page is scrolled to below it (WCAG 2.4.11). A margin on the target rather than scroll
+     padding on the document, which would count the header's own fields as hidden too and jump to
+     the top when the search is focused. */
+  main :focus {
+    scroll-margin-top: 4rem;
+  }
+
   /* Cross-fade between pages; the game art keeps its own name and morphs from card to header. */
   ::view-transition-old(.page),
   ::view-transition-new(.page) {
