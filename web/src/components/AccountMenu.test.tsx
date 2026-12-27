@@ -101,4 +101,36 @@ describe('AccountMenu', () => {
     expect(classes).toContain('max-sm:hidden');
     expect(classes).not.toContain('hidden');
   });
+
+  // The CSP allows stylesheets from this origin only (nginx/default.conf.template): a <style>
+  // element added by a component is refused by the browser and reported as a violation.
+  it('adds no style element to the page when the menu opens', async () => {
+    fakeSessionApi();
+    await signIn();
+    renderMenu();
+
+    screen.getByRole('button', { name: /demo_ana/ }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await screen.findByRole('menu');
+
+    expect(document.querySelectorAll('style')).toHaveLength(0);
+  });
+
+  it('closes the menu with Escape and gives the keyboard back to its button', async () => {
+    fakeSessionApi();
+    await signIn();
+    renderMenu();
+    const user = userEvent.setup();
+    const trigger = screen.getByRole('button', { name: /demo_ana/ });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('menu');
+
+    await user.keyboard('{Escape}');
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+    expect(document.activeElement).toBe(trigger);
+  });
 });

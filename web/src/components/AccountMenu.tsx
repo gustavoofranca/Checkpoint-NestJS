@@ -72,7 +72,9 @@ export function AccountMenu() {
 
   const { username } = state.account;
   return (
-    <DropdownMenu.Root>
+    // Not modal: a modal menu locks the page's scroll with a <style> element it injects, which the
+    // CSP refuses (nginx/default.conf.template). A two-item menu does not need the lock.
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger className={`${buttonClass('ghost')} shrink-0`}>
         <span className="max-w-32 truncate">{username}</span>
         <ChevronDown size={16} strokeWidth={1.5} aria-hidden />
