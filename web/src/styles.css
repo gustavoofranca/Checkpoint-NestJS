@@ -124,6 +124,11 @@
     animation-duration: 250ms;
     animation-timing-function: var(--ease-out);
   }
+  /* The sticky header stays on top: the pages under it are snapshots of their own, painted over
+     anything left in the root snapshot. */
+  ::view-transition-group(site-header) {
+    z-index: 1;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     *,
