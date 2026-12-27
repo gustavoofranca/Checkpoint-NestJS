@@ -61,7 +61,14 @@ export class SessionStore {
   signIn(email: string, password: string): Promise<void> {
     return withCookieLock(async () => {
       const token = await unwrap(authApi.POST('/api/v1/auth/login', { body: { email, password } }));
-      await this.adopt(token);
+      try {
+        await this.adopt(token);
+      } catch (error) {
+        // The API has already set the cookie: end that session, or a reload would be signed in
+        // after the form said otherwise. The failure to report stays the first one.
+        await this.endSession().catch(() => undefined);
+        throw error;
+      }
     });
   }
 
@@ -81,13 +88,16 @@ export class SessionStore {
   }
 
   signOut(): Promise<void> {
-    return withCookieLock(async () => {
-      try {
-        await expectNoContent(authApi.POST('/api/v1/auth/logout'));
-      } finally {
-        this.clear();
-      }
-    });
+    return withCookieLock(() => this.endSession());
+  }
+
+  // Run under the cookie lock. The tab forgets the token whatever the API answers.
+  private async endSession(): Promise<void> {
+    try {
+      await expectNoContent(authApi.POST('/api/v1/auth/logout'));
+    } finally {
+      this.clear();
+    }
   }
 
   private accountId(): string | null {

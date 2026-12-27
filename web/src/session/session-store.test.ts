@@ -113,6 +113,31 @@ describe('SessionStore', () => {
     expect(await store.tokenForRequest()).toBeNull();
   });
 
+  it.each([204, 503])(
+    'ends the session a failed sign-in started, whatever the logout answers (%s)',
+    async (logoutStatus) => {
+      const calls = fakeApi({
+        'POST /api/v1/auth/login': () => token('access-1'),
+        'GET /api/v1/auth/me': () => problem(500, 'Boom.'),
+        'POST /api/v1/auth/logout': () =>
+          logoutStatus === 204
+            ? new Response(null, { status: 204 })
+            : problem(logoutStatus, 'Not now.'),
+      });
+      const store = new SessionStore();
+
+      // The error reported is the one that stopped the sign-in.
+      await expect(store.signIn(ACCOUNT.email, PASSWORD)).rejects.toMatchObject({
+        status: 500,
+        message: 'Boom.',
+      });
+
+      expect(calls).toContain('POST /api/v1/auth/logout');
+      expect(store.getSnapshot()).toEqual({ status: 'signed-out' });
+      expect(await store.tokenForRequest()).toBeNull();
+    },
+  );
+
   it('says the account exists when only the sign-in after the sign-up fails', async () => {
     fakeApi({
       'POST /api/v1/auth/register': () => json(201, ACCOUNT),
