@@ -18,9 +18,18 @@ const SORTS: readonly { value: GameSort; label: string }[] = [
 
 const GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
+// The API refuses a search shorter than this (ListGamesQueryDto), so until then there is none.
+const MIN_QUERY_LENGTH = 2;
+
 function readFilters(params: URLSearchParams): CatalogFilters {
   const sort = SORTS.find((option) => option.value === params.get('sort'))?.value ?? 'newest';
-  return { q: params.get('q') ?? '', genre: params.get('genre') ?? '', sort };
+  const q = (params.get('q') ?? '').trim();
+  return {
+    // Counted in code points, as the API counts: one emoji is one character, not two.
+    q: Array.from(q).length < MIN_QUERY_LENGTH ? '' : q,
+    genre: params.get('genre') ?? '',
+    sort,
+  };
 }
 
 export function CatalogPage() {
