@@ -36,7 +36,11 @@ export function SearchField() {
   const [synced, setSynced] = useState(current);
   if (synced !== current) {
     setSynced(current);
-    setValue(current);
+    // The address can be the field's own search, sent trimmed: copying that back would delete
+    // the space the visitor has just typed.
+    if (current !== value.trim()) {
+      setValue(current);
+    }
   }
 
   useEffect(() => {
