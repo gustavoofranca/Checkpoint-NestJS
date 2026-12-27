@@ -248,12 +248,16 @@ function Games({ filters, heading, onClearSearch }: GamesProps) {
         ))}
       </ul>
       {/* Waits for any fetch of the list, not only of a next page: a page asked for while the
-          cached ones are being refreshed would only join the refresh. */}
+          cached ones are being refreshed would only join the refresh. Keyed by the list, so a
+          press that is still waiting is not carried to another one. */}
       <LoadMore
+        key={JSON.stringify(filters)}
         automatic
         list={grid}
         hasMore={games.hasNextPage}
         loading={games.isFetching}
+        loadingNext={games.isFetchingNextPage}
+        refreshFailed={games.isRefetchError}
         error={games.isFetchNextPageError ? games.error : null}
         onLoad={() => void games.fetchNextPage({ cancelRefetch: false })}
       />

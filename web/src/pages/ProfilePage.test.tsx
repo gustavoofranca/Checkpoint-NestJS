@@ -36,6 +36,11 @@ const ENTRY: LibraryEntry = {
   updatedAt: '2026-10-02T00:00:00.000Z',
 };
 
+const SECOND_ENTRY: LibraryEntry = {
+  ...ENTRY,
+  game: { ...ENTRY.game, id: '2', slug: 'celeste', title: 'Celeste' },
+};
+
 function renderProfile(
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
@@ -103,10 +108,6 @@ describe('ProfilePage', () => {
 
   it('keeps the focus while the library loads more, then moves it to the first new game', async () => {
     const page = gate();
-    const celeste = {
-      ...ENTRY,
-      game: { ...ENTRY.game, id: '2', slug: 'celeste', title: 'Celeste' },
-    };
     const asked: string[] = [];
     fakeApi({
       'POST /api/v1/auth/login': () =>
@@ -120,7 +121,7 @@ describe('ProfilePage', () => {
         }
         asked.push(cursor);
         await page.wait;
-        return json(200, { data: [celeste], nextCursor: 'page-3' });
+        return json(200, { data: [SECOND_ENTRY], nextCursor: 'page-3' });
       },
     });
     await session.signIn(ANA.email, 'correct horse battery staple');
@@ -139,6 +140,48 @@ describe('ProfilePage', () => {
     expect(document.activeElement).toBe(button);
     await user.keyboard('{Enter}');
     page.open();
+
+    const added = await screen.findByRole('link', { name: 'Celeste' });
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(added);
+    });
+    expect(asked).toEqual(['page-2']);
+  });
+
+  it('asks for the next library page once a refresh that a press joined is over', async () => {
+    const refresh = gate();
+    const asked: string[] = [];
+    let reads = 0;
+    fakeApi({
+      'POST /api/v1/auth/login': () =>
+        json(200, { accessToken: 'a', tokenType: 'Bearer', expiresIn: 900 }),
+      'GET /api/v1/auth/me': () => json(200, ANA),
+      'GET /api/v1/users/demo_ana': () => json(200, PROFILE),
+      'GET /api/v1/me/library': async (request) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        if (cursor !== null) {
+          asked.push(cursor);
+          return json(200, { data: [SECOND_ENTRY], nextCursor: null });
+        }
+        reads += 1;
+        if (reads > 1) {
+          await refresh.wait;
+        }
+        return json(200, { data: [ENTRY], nextCursor: 'page-2' });
+      },
+    });
+    await session.signIn(ANA.email, 'correct horse battery staple');
+    const queries = renderProfile();
+    const button = await screen.findByRole('button', { name: 'Load more' });
+    act(() => {
+      void queries.refetchQueries({ queryKey: ['library'] });
+    });
+    await screen.findByRole('button', { name: 'Loading…' });
+
+    button.focus();
+    await userEvent.setup().keyboard('{Enter}');
+    expect(asked).toEqual([]);
+    refresh.open();
 
     const added = await screen.findByRole('link', { name: 'Celeste' });
     await vi.waitFor(() => {

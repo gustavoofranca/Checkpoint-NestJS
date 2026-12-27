@@ -56,6 +56,8 @@ export function ReviewList({ slug }: { slug: string }) {
         list={items}
         hasMore={reviews.hasNextPage}
         loading={reviews.isFetching}
+        loadingNext={reviews.isFetchingNextPage}
+        refreshFailed={reviews.isRefetchError}
         error={reviews.isFetchNextPageError ? reviews.error : null}
         onLoad={() => void reviews.fetchNextPage({ cancelRefetch: false })}
       />

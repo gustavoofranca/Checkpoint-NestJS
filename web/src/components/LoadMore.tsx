@@ -9,6 +9,10 @@ interface LoadMoreProps {
   hasMore: boolean;
   // Any fetch of the list, a refresh included: the button waits for it.
   loading: boolean;
+  // That fetch is for the next page, so a press during it needs nothing more.
+  loadingNext: boolean;
+  // The last refresh of the list failed.
+  refreshFailed: boolean;
   // Why the last attempt at a next page failed: "Try again" then takes the button's place.
   error: Error | null;
   // Must join a fetch already on its way instead of starting another (`cancelRefetch: false`):
@@ -25,28 +29,31 @@ export function LoadMore({
   list,
   hasMore,
   loading,
+  loadingNext,
+  refreshFailed,
   error,
   onLoad,
   automatic = false,
 }: LoadMoreProps) {
   const button = useRef<HTMLButtonElement>(null);
   const tryAgain = useRef<HTMLButtonElement>(null);
-  // The page on its way: where its items start in the list, and whether the person asked for it.
-  // None once the load ends.
-  const asked = useRef<{ from: number; pressed: boolean } | null>(null);
+  // The page on its way: where its items start in the list, whether the person asked for it, and
+  // whether it waits for a refresh to end before it can be sent. None once the load ends.
+  const asked = useRef<{ from: number; pressed: boolean; waiting: boolean } | null>(null);
   const wasLoading = useRef(loading);
   // Counts the times the focus has left the button, to look again at whether it is in view.
   const [departures, setDepartures] = useState(0);
 
   const load = useCallback(
     (pressed: boolean) => {
-      // A press while a page is already on its way asks for that one.
-      asked.current = { from: countItems(list), pressed };
+      // A press while a next page is already on its way asks for that one. A refresh brings no next
+      // page, so a press during one waits for it to end.
+      asked.current = { from: countItems(list), pressed, waiting: loading && !loadingNext };
       if (!loading) {
         onLoad();
       }
     },
-    [list, loading, onLoad],
+    [list, loading, loadingNext, onLoad],
   );
 
   // The page the person asked for is in: take them to it, unless they have gone elsewhere. A
@@ -57,9 +64,17 @@ export function LoadMore({
     if (asked.current === null) {
       return;
     }
-    const { from, pressed } = asked.current;
-    const arrived = countItems(list) > from;
+    const { from, pressed, waiting } = asked.current;
+    const count = countItems(list);
+    const arrived = count > from;
     if (!arrived && !ended) {
+      return;
+    }
+    // The refresh a press waited for is over and brought nothing new: ask for the page now. Only
+    // once, as it no longer waits.
+    if (!arrived && waiting && hasMore && error === null && !refreshFailed) {
+      asked.current = { from: count, pressed, waiting: false };
+      onLoad();
       return;
     }
     asked.current = null;

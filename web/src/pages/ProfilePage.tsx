@@ -182,6 +182,8 @@ function LibraryList({ status }: { status: LibraryStatus }) {
         list={items}
         hasMore={library.hasNextPage}
         loading={library.isFetching}
+        loadingNext={library.isFetchingNextPage}
+        refreshFailed={library.isRefetchError}
         error={library.isFetchNextPageError ? library.error : null}
         onLoad={() => void library.fetchNextPage({ cancelRefetch: false })}
       />

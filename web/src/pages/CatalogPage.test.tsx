@@ -590,6 +590,146 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
   });
 });
 
+describe('CatalogPage, "Load more" pressed while the list is refreshing', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const page = (games: GameSummary[], nextCursor: string | null) =>
+    json(200, { data: games, nextCursor });
+
+  // The newest list on screen and a refresh of it on its way, held until the test lets it go; then
+  // the person presses the button twice. The list sorted by title is another list, never held.
+  async function pressDuringRefresh({
+    shown = [HADES],
+    refreshed = () => page([HADES], '1'),
+    next = () => page([CELESTE], '2'),
+  }: {
+    shown?: GameSummary[];
+    refreshed?: () => Response;
+    next?: () => Response;
+  } = {}) {
+    scrollStub();
+    const refresh = gate();
+    const asked: string[] = [];
+    let held = false;
+    fakeApi({
+      'GET /api/v1/genres': () => json(200, { data: [] }),
+      'GET /api/v1/games': async (request) => {
+        const params = new URL(request.url).searchParams;
+        if (params.get('sort') === 'top_rated') {
+          return page([], null);
+        }
+        const cursor = params.get('cursor');
+        if (cursor !== null) {
+          asked.push(cursor);
+          return next();
+        }
+        if (params.get('sort') === 'title') {
+          return page([CUPHEAD], '1');
+        }
+        if (!held) {
+          return page(shown, '1');
+        }
+        await refresh.wait;
+        return refreshed();
+      },
+    });
+    const { queries } = renderCatalog('/');
+    await screen.findByRole('heading', { name: 'Hades' });
+    held = true;
+    act(() => {
+      void queries.refetchQueries({ queryKey: ['games'] });
+    });
+    const button = await screen.findByRole('button', { name: 'Loading…' });
+    const user = userEvent.setup();
+    button.focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    expect(asked).toEqual([]);
+
+    const release = async () => {
+      refresh.open();
+      await vi.waitFor(() => {
+        expect(queries.isFetching()).toBe(0);
+      });
+      // Time for anything the end of the refresh started to be asked for and drawn.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    };
+    return { asked, queries, user, release };
+  }
+
+  it.each([
+    ['the same games', [HADES]],
+    ['a game fewer', [HADES, TUNIC]],
+  ])(
+    'asks for the next page once after a refresh with %s, and moves to the new one',
+    async (_what, shown) => {
+      const { asked, release } = await pressDuringRefresh({ shown });
+
+      await release();
+
+      expect(asked).toEqual(['1']);
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(card('Celeste'));
+      });
+    },
+  );
+
+  it('does not ask again when that page brings nothing new', async () => {
+    const { asked, release } = await pressDuringRefresh({ next: () => page([], '2') });
+
+    await release();
+
+    expect(asked).toEqual(['1']);
+  });
+
+  it('moves to what the refresh itself brought, without asking for a page', async () => {
+    const { asked, release } = await pressDuringRefresh({
+      refreshed: () => page([HADES, TUNIC], '1'),
+    });
+
+    await release();
+
+    expect(asked).toEqual([]);
+    expect(document.activeElement).toBe(card('Tunic'));
+  });
+
+  it('asks for nothing when the refresh fails', async () => {
+    const { asked, release } = await pressDuringRefresh({
+      refreshed: () => problem(503, 'Down.'),
+    });
+
+    await release();
+
+    expect(asked).toEqual([]);
+    expect(document.activeElement).toBe(loadMore());
+  });
+
+  it('asks for nothing when the refresh finds no further page', async () => {
+    const { asked, release } = await pressDuringRefresh({ refreshed: () => page([HADES], null) });
+
+    await release();
+
+    expect(asked).toEqual([]);
+    expect(document.activeElement).toBe(card('Hades'));
+  });
+
+  it('forgets the press when the catalog changes to another list', async () => {
+    const { asked, queries, user, release } = await pressDuringRefresh();
+    queries.setQueryData(gamesQuery({ q: '', genre: '', sort: 'title' }).queryKey, {
+      pages: [{ data: [CUPHEAD], nextCursor: '1' }],
+      pageParams: [null],
+    });
+
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'title');
+    await screen.findByRole('heading', { name: 'Cuphead' });
+    await release();
+
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('CatalogPage, keyboard focus on "Show every game"', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
