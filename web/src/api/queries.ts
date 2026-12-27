@@ -7,7 +7,7 @@ import {
 import { saveIndicator } from '../save-indicator/save-indicator';
 import { session } from '../session/session-store';
 import { api, expectNoContent, orNull, unwrap } from './client';
-import type { GameSort, LibraryEntry, LibraryStatus, Review } from './types';
+import type { GameSort, LibraryStatus, Review } from './types';
 
 export const PAGE_SIZE = 20;
 
@@ -193,41 +193,42 @@ export function useDeleteReview(slug: string) {
   });
 }
 
-// Optimistic: the control shows the new status at once and rolls back if the API refuses it
-// (docs/DESIGN.md, Behaviour).
-export function useSetLibraryStatus(game: LibraryEntry['game']) {
+// Optimistic: while a change is on its way the control shows it (the mutation's `variables`), and
+// goes back to the saved status if the API refuses it (docs/DESIGN.md, Behaviour). The cache only
+// holds what the API answered: a snapshot taken while an earlier change was still on its way would
+// roll back to a status that was never saved.
+export function useSetLibraryStatus(gameId: string) {
   const client = useQueryClient();
-  const key = libraryEntryQuery(game.id).queryKey;
+  const key = libraryEntryQuery(gameId).queryKey;
   return useMutation({
     mutationFn: (status: LibraryStatus | null) =>
       status === null
         ? expectNoContent(
-            api.DELETE('/api/v1/me/library/{gameId}', { params: { path: { gameId: game.id } } }),
+            api.DELETE('/api/v1/me/library/{gameId}', { params: { path: { gameId } } }),
           ).then(() => null)
         : unwrap(
             api.PUT('/api/v1/me/library/{gameId}', {
-              params: { path: { gameId: game.id } },
+              params: { path: { gameId } },
               body: { status },
             }),
           ),
-    onMutate: async (status) => {
+    onMutate: async () => {
       const sameAccount = sameAccountCheck(); // before any await
       saveIndicator.start();
+      // A read already on its way would overwrite the answer to this change with an older one.
       await client.cancelQueries({ queryKey: key });
-      const previous = client.getQueryData(key);
-      const optimistic: LibraryEntry | null =
-        status === null ? null : { game, status, updatedAt: new Date().toISOString() };
-      client.setQueryData(key, () => optimistic);
-      return { previous, sameAccount };
+      return { sameAccount };
     },
-    onError: (_error, _status, context) => {
-      if (context?.sameAccount() === true) {
-        const previous = context.previous ?? null;
-        client.setQueryData(key, () => previous);
+    onSuccess: (saved, _status, { sameAccount }) => {
+      if (sameAccount()) {
+        client.setQueryData(key, saved);
       }
     },
     onSettled: async (_entry, error) => {
       saveIndicator.finish(error === null);
+      // Read again, without holding the control: with two changes in flight the answers can come
+      // back in another order than the API applied them.
+      void client.invalidateQueries({ queryKey: key });
       await client.invalidateQueries({ queryKey: ['library'] });
     },
   });

@@ -6,17 +6,13 @@ import { STATUS } from './library-status';
 
 export function LibraryStatusControl({ game }: { game: GameDetail }) {
   const entry = useQuery(libraryEntryQuery(game.id));
-  const setStatus = useSetLibraryStatus({
-    id: game.id,
-    slug: game.slug,
-    title: game.title,
-    headerImageUrl: game.headerImageUrl,
-  });
+  const setStatus = useSetLibraryStatus(game.id);
 
   if (entry.isLoadingError) {
     return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
   }
-  const current = entry.data?.status ?? null;
+  // A change still on its way shows at once; otherwise what the API last answered.
+  const current = setStatus.isPending ? setStatus.variables : (entry.data?.status ?? null);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between">

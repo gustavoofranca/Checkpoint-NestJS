@@ -60,8 +60,9 @@ const PUT_REVIEW = `PUT /api/v1/games/${GAME.slug}/reviews/me`;
 const DELETE_REVIEW = `DELETE /api/v1/games/${GAME.slug}/reviews/me`;
 const PUT_ENTRY = `PUT /api/v1/me/library/${GAME.id}`;
 
-// Signed in as Ana, with every write held until the test lets the API answer.
-async function signedInAsAna() {
+// Signed in as Ana, with every write held until the test lets the API answer. A status change is
+// refused unless the test says otherwise.
+async function signedInAsAna(statusAnswer = () => problem(503, 'Not now.')) {
   let owner = 'ana';
   let answer: () => void = () => undefined;
   const answered = new Promise<void>((resolve) => {
@@ -78,7 +79,7 @@ async function signedInAsAna() {
       json(200, request.headers.get('Authorization') === 'Bearer access-bia' ? BIA : ANA),
     [PUT_REVIEW]: held(() => json(200, ANA_REVIEW)),
     [DELETE_REVIEW]: held(() => new Response(null, { status: 204 })),
-    [PUT_ENTRY]: held(() => problem(503, 'Not now.')),
+    [PUT_ENTRY]: held(statusAnswer),
   });
   await session.signIn(ANA.email, PASSWORD);
 
@@ -148,7 +149,7 @@ describe('a write that answers after another account took over the screen', () =
   it('does not roll a failed status change back into the library of the new account', async () => {
     const { client, wrapper, answer, switchToBia, sent } = await signedInAsAna();
     client.setQueryData(ENTRY_KEY, entry('PLAYING'));
-    const { result, rerender } = renderHook(() => useSetLibraryStatus(GAME), { wrapper });
+    const { result, rerender } = renderHook(() => useSetLibraryStatus(GAME.id), { wrapper });
     act(() => {
       result.current.mutate('COMPLETED');
     });
@@ -165,11 +166,32 @@ describe('a write that answers after another account took over the screen', () =
     expect(client.getQueryData(ENTRY_KEY)).toEqual(entry('DROPPED'));
   });
 
+  it('does not put a saved status into the library of the new account', async () => {
+    const { client, wrapper, answer, switchToBia, sent } = await signedInAsAna(() =>
+      json(200, entry('COMPLETED')),
+    );
+    const { result, rerender } = renderHook(() => useSetLibraryStatus(GAME.id), { wrapper });
+    act(() => {
+      result.current.mutate('COMPLETED');
+    });
+    await sent(PUT_ENTRY);
+
+    await switchToBia();
+    rerender();
+    client.setQueryData(ENTRY_KEY, entry('DROPPED'));
+    act(answer);
+    await vi.waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(client.getQueryData(ENTRY_KEY)).toEqual(entry('DROPPED'));
+  });
+
   it('still writes the answers while the same account is signed in', async () => {
     const { client, wrapper, answer, sent } = await signedInAsAna();
     client.setQueryData(ENTRY_KEY, entry('PLAYING'));
     const { result } = renderHook(
-      () => ({ save: useSaveReview(GAME.slug), status: useSetLibraryStatus(GAME) }),
+      () => ({ save: useSaveReview(GAME.slug), status: useSetLibraryStatus(GAME.id) }),
       { wrapper },
     );
     act(() => {
