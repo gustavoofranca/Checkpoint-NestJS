@@ -26,11 +26,14 @@ const WRITABLE: AppDetailsResult = {
 };
 
 describe('SyncRunner outcome', () => {
-  const runs = { succeed: vi.fn(), fail: vi.fn() };
+  const runs = { progress: vi.fn(), succeed: vi.fn(), fail: vi.fn() };
   const games = { invalidateCatalog: vi.fn() };
+  // Steam requests and progress writes, in the order they happen.
+  let events: string[] = [];
 
   beforeEach(() => {
     vi.resetAllMocks();
+    events = [];
   });
 
   // One app id per answer Steam gives. Only what writing a game without genres touches is faked.
@@ -50,7 +53,15 @@ describe('SyncRunner outcome', () => {
             $transaction: () => Promise.resolve(),
           },
         },
-        { provide: SteamClient, useValue: { fetchAppDetails: () => pending.shift() } },
+        {
+          provide: SteamClient,
+          useValue: {
+            fetchAppDetails: (appId: number) => {
+              events.push(`fetch ${String(appId)}`);
+              return pending.shift();
+            },
+          },
+        },
         { provide: SyncRunsService, useValue: runs },
         { provide: GamesService, useValue: games },
         { provide: SYNC_OPTIONS, useValue: options },
@@ -81,5 +92,33 @@ describe('SyncRunner outcome', () => {
     });
     expect(runs.fail).not.toHaveBeenCalled();
     expect(games.invalidateCatalog).toHaveBeenCalledOnce();
+  });
+
+  it('writes the counts after each game, before the next one is fetched', async () => {
+    runs.progress.mockImplementation((runId: string, counts: SyncCounts) => {
+      events.push(
+        `${runId}: ${String(counts.gamesProcessed)} written, ${String(counts.gamesFailed)} skipped`,
+      );
+    });
+
+    await sync([WRITABLE, SKIPPED]);
+
+    expect(events).toEqual([
+      'fetch 1',
+      'run-1: 1 written, 0 skipped',
+      'fetch 2',
+      'run-1: 1 written, 1 skipped',
+    ]);
+  });
+
+  it('still succeeds when a progress write is rejected', async () => {
+    runs.progress.mockRejectedValue(new Error('connection lost'));
+
+    const counts = await sync([WRITABLE, WRITABLE]);
+
+    expect(counts).toEqual({ gamesProcessed: 2, gamesFailed: 0 });
+    expect(runs.progress).toHaveBeenCalledTimes(2);
+    expect(runs.succeed).toHaveBeenCalledExactlyOnceWith('run-1', counts);
+    expect(runs.fail).not.toHaveBeenCalled();
   });
 });

@@ -47,6 +47,7 @@ export class SyncRunner {
           await sleep(this.options.requestIntervalMs);
         }
         await this.syncOne(appId, syncedAt, counts);
+        await this.reportProgress(runId, counts);
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -89,6 +90,16 @@ export class SyncRunner {
       counts.gamesFailed += 1;
       const reason = error instanceof Error ? error.message : String(error);
       this.logger.error(`Could not write app ${String(appId)}: ${reason}`);
+    }
+  }
+
+  // Progress only informs whoever is watching, so a write that fails never ends the run.
+  private async reportProgress(runId: string, counts: SyncCounts): Promise<void> {
+    try {
+      await this.runs.progress(runId, counts);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Could not record the progress of sync run ${runId}: ${reason}`);
     }
   }
 
