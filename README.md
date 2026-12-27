@@ -91,6 +91,8 @@ docker compose -f docker-compose.prod.yml run --rm api node dist/cli/promote-adm
 `docker compose -f docker-compose.prod.yml down` stops everything; add `--volumes` to delete the
 data.
 
+To publish it on a server behind an existing Caddy, see [docs/DEPLOY.md](docs/DEPLOY.md).
+
 For development, the API and the web app run on the host with Node 24, against PostgreSQL and
 Redis from `docker compose up -d postgres redis` (the comments in [.env.example](.env.example)
 describe each variable). The scripts of each package are listed in
