@@ -3,6 +3,19 @@
 One entry per phase of [docs/PLAN.md](docs/PLAN.md). The detailed log, with the verification of
 each phase, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 
+## Unreleased
+
+- Dependencies with high and critical advisories upgraded in `api/` and `web/`; page transitions
+  now use React's `<ViewTransition>`, so back and forward no longer animate
+- Fix: a NUL character in request input answers 400, not 500
+- Fix: the longest title cursor the API issues is accepted on the next page
+- Fix: logout and refresh token reuse detection also revoke a rotation still in flight
+- Fix: the database closes only after requests and jobs in flight end
+- Fix: a sync that skips games and writes none ends as `FAILED`
+- Fix: a clone on Windows gets LF line endings, and the e2e setup starts there
+- Docs: rate limits are per route and count successful logins; the registration 409 is recorded
+  as an accepted risk
+
 ## 1.0.0 — 2026-11-03
 
 ### P10 — Documentation and release

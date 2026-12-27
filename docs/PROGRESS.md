@@ -14,6 +14,43 @@ Updated by the agent at the end of every phase. Newest entry first.
 
 ---
 
+### Fixes after 1.0.0 — 2026-12-26
+- Status: done; the open items are listed below
+- Built:
+  - Dependency upgrades for the high and critical advisories in `api/` and `web/`
+  - 400 instead of 500 for a NUL character in request input; the longest title cursor accepted
+  - Logout and reuse detection revoke a rotation in flight (advisory lock per token family,
+    `docs/adr/0004`)
+  - The database closes after requests and jobs in flight end; the worker drains its job first
+  - A sync that skips games and writes none is recorded as `FAILED`
+  - `.gitattributes` (LF everywhere) with a repository rule; the e2e global setup runs on Windows
+  - Docs corrected: rate limits are per IP or email and per route and count successful logins;
+    the 409 on registration is an accepted risk (`docs/SECURITY-REVIEW.md`)
+- Decisions not dictated by the spec:
+  - react-router 8.5 deprecates its `viewTransition` prop, so transitions use React's
+    `<ViewTransition>`; back and forward navigations no longer animate
+- Dependencies added (name@version): none. Upgraded: @nestjs/swagger@12.2.0,
+  react-router@8.5.5, vite@8.4.6 (web). Overrides: `prisma > mysql2` 3.27.0,
+  `@prisma/config > effect` 3.22.6, `bullmq > semver` 7.8.6
+- Verification (command → result):
+  - `npm test`, `typecheck`, `lint`, `build`, `prettier --check --end-of-line auto .` → pass in
+    both packages; 142 unit tests in `api/`, 16 in `web/`
+  - `test/refresh-token-race.e2e-spec.ts` against PostgreSQL 17, without Redis → 2 of 2
+  - Fresh clone with `core.autocrlf=true` → no file with CRLF
+  - `npm audit --omit=dev` → no high or critical; `api/` keeps 4 moderate, `web/` none
+- Known limitations / open questions:
+  - No Redis and no Docker on this machine: the e2e tests that need Redis (every one that boots
+    the app, among others) did not run, and no image was built
+  - A manual sync still waiting in the queue when the worker starts is marked interrupted and
+    then skipped
+  - If closing a run fails, it stays `RUNNING` and blocks new syncs until the worker restarts
+  - `docker-compose.prod.yml` sets no `stop_grace_period` for the worker: a deploy during a sync
+    (a full one takes about 7 minutes) kills it after Docker's default 10 s
+  - The curated list schema accepts an empty list, and such a run ends `SUCCEEDED` with 0 games
+  - No test covers the id tie-breaker of the review, library and sync run lists
+
+---
+
 ### P10 — Documentation and release — 2026-11-03
 - Status: done, except the `v1.0.0` tag, which the author creates
 - Built:
