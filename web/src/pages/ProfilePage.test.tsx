@@ -79,6 +79,28 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    [8, 5, 'Showing the latest 5 of 8 reviews.'],
+    [5, 5, null],
+    [2, 2, null],
+  ])('with %i reviews and %i listed, notes %s', async (reviewCount, listed, note) => {
+    const latestReviews = Array.from({ length: listed }, (_, index) => ({
+      game: { slug: `game-${String(index)}`, title: `Game ${String(index)}` },
+      rating: 4,
+      body: 'A review long enough to be one.',
+      createdAt: ANA.createdAt,
+    }));
+    fakeApi({
+      'GET /api/v1/users/demo_ana': () => json(200, { ...PROFILE, reviewCount, latestReviews }),
+      'GET /api/v1/me/library': () => json(200, { data: [], nextCursor: null }),
+    });
+
+    renderProfile();
+    await screen.findByRole('link', { name: 'Game 0' });
+
+    expect(screen.queryByText(/^Showing the latest/)?.textContent ?? null).toBe(note);
+  });
+
   it('keeps the focus while the library loads more, then moves it to the first new game', async () => {
     const page = gate();
     const celeste = {

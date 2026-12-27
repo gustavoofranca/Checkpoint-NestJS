@@ -53,9 +53,17 @@ function ProfileView({ profile, own }: { profile: Profile; own: boolean }) {
       </header>
 
       <section aria-labelledby="recent-reviews" className="flex flex-col gap-3">
-        <h2 id="recent-reviews" className="font-display text-lg font-bold">
-          Recent reviews
-        </h2>
+        <div>
+          <h2 id="recent-reviews" className="font-display text-lg font-bold">
+            Recent reviews
+          </h2>
+          {/* The API lists only the latest ones (PublicProfileDto): say so when there are more. */}
+          {profile.reviewCount > profile.latestReviews.length && (
+            <p className="mt-1 text-sm text-muted tabular-nums">
+              {`Showing the latest ${String(profile.latestReviews.length)} of ${String(profile.reviewCount)} reviews.`}
+            </p>
+          )}
+        </div>
         {profile.latestReviews.length === 0 ? (
           <EmptyState title={own ? 'You have not reviewed a game yet' : 'No reviews yet'}>
             {own && (
