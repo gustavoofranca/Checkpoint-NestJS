@@ -8,6 +8,14 @@ export type SessionState =
 // Refresh this long before the access token expires, so requests never carry an expired one.
 const REFRESH_MARGIN_MS = 60_000;
 
+// Login, refresh and logout each replace or drop the one refresh cookie that every tab shares, so
+// they run one at a time across tabs: two refreshes with the same cookie look like theft to the
+// API, which ends the session (docs/adr/0004). A browser without Web Locks runs them directly and
+// keeps that risk, which costs a new sign-in and nothing else.
+function withCookieLock<T>(task: () => Promise<T>): Promise<T> {
+  return 'locks' in navigator ? navigator.locks.request('checkpoint-session', task) : task();
+}
+
 // The session lives in memory only (docs/DESIGN.md, Front-end security): the access token in a
 // variable, the refresh token in the HttpOnly cookie the browser holds. A reload restores the
 // session by calling the refresh endpoint; nothing is written to localStorage or sessionStorage.
@@ -48,9 +56,11 @@ export class SessionStore {
     }
   }
 
-  async signIn(email: string, password: string): Promise<void> {
-    const token = await unwrap(authApi.POST('/api/v1/auth/login', { body: { email, password } }));
-    await this.adopt(token);
+  signIn(email: string, password: string): Promise<void> {
+    return withCookieLock(async () => {
+      const token = await unwrap(authApi.POST('/api/v1/auth/login', { body: { email, password } }));
+      await this.adopt(token);
+    });
   }
 
   async signUp(email: string, username: string, password: string): Promise<void> {
@@ -58,12 +68,14 @@ export class SessionStore {
     await this.signIn(email, password);
   }
 
-  async signOut(): Promise<void> {
-    try {
-      await expectNoContent(authApi.POST('/api/v1/auth/logout'));
-    } finally {
-      this.clear();
-    }
+  signOut(): Promise<void> {
+    return withCookieLock(async () => {
+      try {
+        await expectNoContent(authApi.POST('/api/v1/auth/logout'));
+      } finally {
+        this.clear();
+      }
+    });
   }
 
   private accountId(): string | null {
@@ -82,10 +94,9 @@ export class SessionStore {
     this.setState({ status: 'signed-in', account });
   }
 
-  // Concurrent callers share one refresh: the API rotates the cookie on every use, and a second
-  // refresh with the old cookie would be treated as reuse and end the session.
+  // Concurrent callers in this tab share one refresh: the API rotates the cookie on every use.
   private refresh(): Promise<void> {
-    this.refreshing ??= this.requestRefresh().finally(() => {
+    this.refreshing ??= withCookieLock(() => this.requestRefresh()).finally(() => {
       this.refreshing = null;
     });
     return this.refreshing;

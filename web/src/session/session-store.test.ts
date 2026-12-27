@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, json, problem } from '../test/fake-api';
 import { SessionStore } from './session-store';
 
@@ -21,6 +21,30 @@ const token = (value: string) =>
 // Like the API, answers for the owner of the token it gets.
 const me = (request: Request) =>
   json(200, request.headers.get('Authorization') === 'Bearer access-bia' ? OTHER_ACCOUNT : ACCOUNT);
+// Lets every request that is already on its way reach the fake API.
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 5));
+// An answer the test holds back until it says so.
+function gate() {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open, opened };
+}
+// jsdom has no Web Locks. One queue per name, shared by every store, as tabs of one browser do.
+function fakeLocks() {
+  const queues = new Map<string, Promise<unknown>>();
+  return {
+    request<T>(name: string, task: () => Promise<T>): Promise<T> {
+      const result = (queues.get(name) ?? Promise.resolve()).then(task, task);
+      queues.set(
+        name,
+        result.catch(() => undefined),
+      );
+      return result;
+    },
+  };
+}
 
 describe('SessionStore', () => {
   afterEach(() => {
@@ -141,10 +165,7 @@ describe('SessionStore', () => {
 
   it('swaps token and account together when signing in over another account', async () => {
     let logins = 0;
-    let answerForBia: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      answerForBia = resolve;
-    });
+    const meForBia = gate();
     const calls = fakeApi({
       'POST /api/v1/auth/login': () => {
         logins += 1;
@@ -152,7 +173,7 @@ describe('SessionStore', () => {
       },
       'GET /api/v1/auth/me': async (request) => {
         if (request.headers.get('Authorization') === 'Bearer access-bia') {
-          await held;
+          await meForBia.opened;
         }
         return me(request);
       },
@@ -166,9 +187,97 @@ describe('SessionStore', () => {
     });
     expect(await store.tokenForRequest()).toBe('access-ana');
 
-    answerForBia();
+    meForBia.open();
     await signingIn;
     expect(await store.tokenForRequest()).toBe('access-bia');
     expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: OTHER_ACCOUNT });
+  });
+});
+
+describe('SessionStore across tabs', () => {
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { locks: fakeLocks() });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lets two tabs refresh at once without the API seeing a reused cookie', async () => {
+    let cookie = 'r1';
+    let valid = 'r1';
+    let revoked = false;
+    fakeApi({
+      // As in docs/adr/0004: one rotation per cookie, and reuse revokes the family.
+      'POST /api/v1/auth/refresh': async () => {
+        const presented = cookie;
+        await nextTask();
+        if (revoked || presented !== valid) {
+          revoked = true;
+          return problem(401, 'The session is invalid.');
+        }
+        valid = `${valid}+`;
+        cookie = valid;
+        return token('access-ana');
+      },
+      'GET /api/v1/auth/me': me,
+    });
+    const tabs = [new SessionStore(), new SessionStore()];
+
+    await Promise.all(tabs.map((tab) => tab.restore()));
+
+    expect(revoked).toBe(false);
+    expect(tabs.map((tab) => tab.getSnapshot().status)).toEqual(['signed-in', 'signed-in']);
+  });
+
+  it('signs in after a refresh of another tab, so the old cookie cannot replace the new one', async () => {
+    let cookie = 'ana';
+    const refresh = gate();
+    fakeApi({
+      'POST /api/v1/auth/refresh': async () => {
+        await refresh.opened;
+        cookie = 'ana';
+        return token('access-ana');
+      },
+      'POST /api/v1/auth/login': () => {
+        cookie = 'bia';
+        return token('access-bia');
+      },
+      'GET /api/v1/auth/me': me,
+    });
+
+    const restoring = new SessionStore().restore();
+    const signingIn = new SessionStore().signIn(OTHER_ACCOUNT.email, PASSWORD);
+    await nextTask();
+    refresh.open();
+    await Promise.all([restoring, signingIn]);
+
+    expect(cookie).toBe('bia');
+  });
+
+  it('stays signed out when asked to sign out while a refresh is in flight', async () => {
+    let now = 0;
+    const refresh = gate();
+    fakeApi({
+      'POST /api/v1/auth/login': () => token('access-ana'),
+      'GET /api/v1/auth/me': me,
+      'POST /api/v1/auth/refresh': async () => {
+        await refresh.opened;
+        return token('access-ana');
+      },
+      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+    });
+    const store = new SessionStore(() => now);
+    await store.signIn(ACCOUNT.email, PASSWORD);
+
+    now = 850_000;
+    const request = store.tokenForRequest();
+    const signingOut = store.signOut();
+    await nextTask();
+    refresh.open();
+    await Promise.all([request, signingOut]);
+
+    expect(store.getSnapshot()).toEqual({ status: 'signed-out' });
+    expect(await store.tokenForRequest()).toBeNull();
   });
 });

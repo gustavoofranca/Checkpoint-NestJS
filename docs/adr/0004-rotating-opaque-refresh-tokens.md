@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
+- Amended: 2026-12-27, on how the web app keeps its tabs apart
 
 ## Context
 
@@ -34,8 +35,15 @@ where scripts can read it. `docs/SECURITY.md` rules out tokens in URLs and in `l
 
 - A stolen access token is useful for at most 15 minutes; no server-side revocation list.
 - A role change applies at the next refresh, within those 15 minutes.
-- Two tabs refreshing with the same cookie at the same moment end the session (the loser counts
-  as reuse). Accepted: the web app refreshes from one place, and the rule stays simple.
+- Two requests refreshing with the same cookie at the same moment end the session (the loser
+  counts as reuse). The API keeps that rule; it is the client's job not to send them together.
+- The cookie belongs to the browser, not to a tab. The web app runs login, refresh and logout one
+  at a time across tabs, under a Web Lock, so two tabs restored together rotate it one after the
+  other. A browser without Web Locks sends them unserialized, and a collision there ends the
+  session: the user signs in again.
+- For the same reason a refresh can return the token of an account signed in from another tab.
+  The web app asks `GET /auth/me` whose token it got before using it, changes token and account
+  together, and sends a request made under the previous account without any token.
 - Hashing the refresh token with SHA-256 (not Argon2) is enough: it is 256 bits of randomness,
   not a guessable password, and the lookup must be by hash.
 - The refresh endpoint does not serve clients that send no `Origin`, such as curl. They are
