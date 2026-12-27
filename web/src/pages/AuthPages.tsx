@@ -59,6 +59,23 @@ function FormError({ error }: { error: ApiError | null }) {
   );
 }
 
+// A submit refused on the spot changes nothing a screen reader reads out: put the focus on the first
+// field at fault, which is then read with its error. Fields are found by their `name`.
+function focusFirstError(
+  form: HTMLFormElement,
+  errors: Record<string, string | undefined>,
+): boolean {
+  const name = Object.keys(errors).find((field) => errors[field] !== undefined);
+  if (name === undefined) {
+    return false;
+  }
+  const field = form.elements.namedItem(name);
+  if (field instanceof HTMLElement) {
+    field.focus();
+  }
+  return true;
+}
+
 function asApiError(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError(0, 'Something went wrong. Try again.');
 }
@@ -75,10 +92,10 @@ export function SignInPage() {
   const emailError = EMAIL.test(email.trim()) ? undefined : 'Enter your email address.';
   const passwordError = password === '' ? 'Enter your password.' : undefined;
 
-  const submit = async (event: SyntheticEvent) => {
+  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTouched(true);
-    if (emailError !== undefined || passwordError !== undefined) {
+    if (focusFirstError(event.currentTarget, { email: emailError, password: passwordError })) {
       return;
     }
     setPending(true);
@@ -110,6 +127,7 @@ export function SignInPage() {
       <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
         <TextField
           label="Email"
+          name="email"
           type="email"
           autoComplete="email"
           value={email}
@@ -120,6 +138,7 @@ export function SignInPage() {
         />
         <TextField
           label="Password"
+          name="password"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -161,10 +180,10 @@ export function SignUpPage() {
   const serverError = (field: string) =>
     error?.fieldErrors.find((fieldError) => fieldError.field === field)?.message;
 
-  const submit = async (event: SyntheticEvent) => {
+  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTouched(true);
-    if (Object.values(errors).some((message) => message !== undefined)) {
+    if (focusFirstError(event.currentTarget, errors)) {
       return;
     }
     setPending(true);
@@ -196,6 +215,7 @@ export function SignUpPage() {
       <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
         <TextField
           label="Email"
+          name="email"
           type="email"
           autoComplete="email"
           value={email}
@@ -206,6 +226,7 @@ export function SignUpPage() {
         />
         <TextField
           label="Username"
+          name="username"
           autoComplete="username"
           value={username}
           onChange={(event) => {
@@ -216,6 +237,7 @@ export function SignUpPage() {
         />
         <TextField
           label="Password"
+          name="password"
           type="password"
           autoComplete="new-password"
           value={password}

@@ -82,3 +82,28 @@ describe('ReviewForm keyboard focus', () => {
     expect(document.activeElement).toBe(heading('Write a review'));
   });
 });
+
+describe('ReviewForm submitted incomplete', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('focuses the rating when none is chosen', async () => {
+    renderForm(null);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Publish review' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: '1 out of 5' }));
+  });
+
+  it('focuses the text when only that is missing', async () => {
+    renderForm(null);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('radio', { name: '4 out of 5' }));
+
+    await user.click(screen.getByRole('button', { name: 'Publish review' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Review' }));
+  });
+});

@@ -59,10 +59,13 @@ function Form({ slug, existing, onSend }: FormProps) {
         ? `Keep it under ${String(BODY_MAX)} characters.`
         : undefined;
 
-  const submit = (event: SyntheticEvent) => {
+  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTouched(true);
     if (ratingError !== undefined || bodyError !== undefined) {
+      // Heard by a screen reader, which reads nothing out for an error that only appears.
+      const atFault = ratingError !== undefined ? 'input[type="radio"]' : 'textarea';
+      event.currentTarget.querySelector<HTMLElement>(atFault)?.focus();
       return;
     }
     onSend();
