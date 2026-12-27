@@ -214,13 +214,13 @@ seconds (served by Redis). On the seed dataset, on an Intel Core i5-1240P:
 Passwords are hashed with Argon2id; access tokens are short-lived and refresh tokens rotate with
 reuse detection. Every input is validated and every protected route has authorization tests.
 Rate limits are counted per client IP and per route, not as one total per client; credential
-routes have stricter ones and fail closed. The web app runs under a strict Content Security Policy,
-with no token in `localStorage`. The production containers run as non-root on read-only file
-systems, and the API connects to PostgreSQL with a role that cannot change the schema. Logs redact
-credentials. The rules are in [docs/SECURITY.md](docs/SECURITY.md), and the
-rule-by-rule review with the enforcing code and the proving test is in
-[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). To report a vulnerability, see
-[SECURITY.md](SECURITY.md).
+routes have stricter ones and fail closed, and login and register are also counted per email. The
+web app runs under a strict Content Security Policy, with no token in `localStorage`. The
+production containers run as non-root on read-only file systems, and the API connects to
+PostgreSQL with a role that cannot change the schema. Logs redact credentials. The rules are in
+[docs/SECURITY.md](docs/SECURITY.md), and the rule-by-rule review with the enforcing code and the
+proving test is in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). To report a vulnerability,
+see [SECURITY.md](SECURITY.md).
 
 ## Decisions
 

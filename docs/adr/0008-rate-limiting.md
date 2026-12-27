@@ -6,8 +6,9 @@
 ## Context
 
 `docs/SECURITY.md` section 4 asks for a global limit per IP and stricter limits on login,
-register and refresh, keyed by IP and by account. Counters must be shared by every API process,
-and the behaviour when Redis is unavailable has to be chosen.
+register and refresh by IP, and on login and register also by account (a refresh request carries
+no account identifier). Counters must be shared by every API process, and the behaviour when
+Redis is unavailable has to be chosen.
 
 ## Decision
 

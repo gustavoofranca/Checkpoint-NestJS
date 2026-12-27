@@ -33,7 +33,7 @@ apply to it are listed under "Open" at the end.
 | Same message for unknown email and wrong password, and for a taken email or username (the 409 itself is an accepted risk, below) | `INVALID_CREDENTIALS`, `REGISTRATION_CONFLICT` | "answers an unknown email and a wrong password identically", "answers the same 409 for a taken email and a taken username" |
 | JWT: algorithm pinned, `exp`, `iss`, `aud` checked, `alg: none` rejected | `auth.module.ts` (`algorithms: ['HS256']`), `access-token.service.ts` | "rejects with 401 a token that": is not a JWT, uses `alg: none`, uses another algorithm, has expired, has another issuer or audience, claims an unknown role, has no subject |
 | Secret from the environment, at least 32 bytes, no default | `api/src/config/env.schema.ts` | `app-config.spec.ts`: missing and short `JWT_SECRET` are rejected without echoing the value |
-| Refresh tokens hashed, rotated, reuse revokes the family | `refresh-token.service.ts` (`docs/adr/0004`) | "revokes the whole family when a rotated token is reused", "lets only one of two concurrent refreshes with the same token succeed" |
+| Refresh tokens hashed, rotated, reuse revokes the family | `refresh-token.service.ts` (`docs/adr/0004`) | "revokes the whole family when a rotated token is reused", "lets only one of two concurrent refreshes with the same token succeed"; logout and reuse detection also revoke a rotation in flight (`refresh-token-race.e2e-spec.ts`) |
 | Tokens never in URLs | Access token in the response body, refresh token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie | "returns an access token and sets the refresh cookie with the required attributes" |
 
 ## 3. Input handling and injection (API8, API10)
