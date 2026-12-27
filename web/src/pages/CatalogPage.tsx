@@ -175,10 +175,12 @@ function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSea
           <ErrorState error={games.error} onRetry={() => void games.fetchNextPage()} />
         </div>
       )}
+      {/* Waits for any fetch of the list, not only of a next page: asking for one while the cached
+          pages are being refreshed would cancel the refresh and keep the old ones. */}
       <LoadMore
         automatic
         hasMore={games.hasNextPage && !games.isFetchNextPageError}
-        loading={games.isFetchingNextPage}
+        loading={games.isFetching}
         onLoad={() => void games.fetchNextPage()}
       />
     </>

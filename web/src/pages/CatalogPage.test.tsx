@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gamesQuery } from '../api/queries';
 import type { GameSummary } from '../api/types';
 import { SearchField } from '../components/SearchField';
 import { fakeApi, json, problem } from '../test/fake-api';
@@ -39,9 +40,31 @@ function catalogApi() {
   return searches;
 }
 
+// jsdom has no IntersectionObserver. This one says that the watched "Load more" button is on screen,
+// as it is in a tall window or on coming back to the end of a list.
+class AlwaysInView {
+  private watching = true;
+
+  constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+
+  observe() {
+    setTimeout(() => {
+      if (this.watching) {
+        this.report([{ isIntersecting: true }]);
+      }
+    });
+  }
+
+  disconnect() {
+    this.watching = false;
+  }
+}
+
 // The search field sits in the header, above the catalog, as in Layout.
-function renderCatalog(path: string) {
-  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderCatalog(
+  path: string,
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const router = createMemoryRouter(
     [
       {
@@ -98,6 +121,40 @@ describe('CatalogPage', () => {
       expect(await screen.findByRole('heading', { name: 'Hades' })).toBeTruthy();
       expect(screen.queryByRole('alert')).toBeNull();
       expect(searches).toEqual([]);
+    },
+  );
+
+  // Coming back to a list cached a minute ago: it is refreshed, and "Load more" is already in view.
+  it.each(['Hades, renamed', HADES.title])(
+    'refreshes the cached page to "%s" before loading the next one',
+    async (refreshed) => {
+      vi.stubGlobal('IntersectionObserver', AlwaysInView);
+      fakeApi({
+        'GET /api/v1/genres': () => json(200, { data: [] }),
+        'GET /api/v1/games': async (request) => {
+          const params = new URL(request.url).searchParams;
+          if (params.get('sort') === 'top_rated') {
+            return json(200, { data: [], nextCursor: null });
+          }
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return params.has('cursor')
+            ? json(200, { data: [{ ...HADES, id: '2', title: 'Celeste' }], nextCursor: null })
+            : json(200, { data: [{ ...HADES, title: refreshed }], nextCursor: 'page-2' });
+        },
+      });
+      const queries = new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+      });
+      queries.setQueryData(
+        gamesQuery({ q: '', genre: '', sort: 'newest' }).queryKey,
+        { pages: [{ data: [HADES], nextCursor: 'page-2' }], pageParams: [null] },
+        { updatedAt: Date.now() - 60_000 },
+      );
+
+      renderCatalog('/', queries);
+
+      expect(await screen.findByRole('heading', { name: 'Celeste' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: refreshed })).toBeTruthy();
     },
   );
 });
