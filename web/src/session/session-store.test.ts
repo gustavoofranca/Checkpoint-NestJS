@@ -48,6 +48,7 @@ function fakeLocks() {
 
 describe('SessionStore', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -191,6 +192,77 @@ describe('SessionStore', () => {
     await signingIn;
     expect(await store.tokenForRequest()).toBe('access-bia');
     expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: OTHER_ACCOUNT });
+  });
+
+  it.each([429, 500, 502, 503])(
+    'stays signed in when the timed refresh gets a %s, and tries again',
+    async (status) => {
+      let now = 0;
+      let down = true;
+      fakeApi({
+        'POST /api/v1/auth/login': () => token('access-1'),
+        'GET /api/v1/auth/me': me,
+        'POST /api/v1/auth/refresh': () => (down ? problem(status, 'Not now.') : token('access-2')),
+      });
+      const store = new SessionStore(() => now);
+      await store.signIn(ACCOUNT.email, PASSWORD);
+
+      now = 850_000; // the access token still has 50 s
+      expect(await store.tokenForRequest()).toBe('access-1');
+      expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: ACCOUNT });
+
+      down = false;
+      expect(await store.tokenForRequest()).toBe('access-2');
+    },
+  );
+
+  it.each([401, 403])('signs out when the refresh is refused with a %s', async (status) => {
+    let now = 0;
+    fakeApi({
+      'POST /api/v1/auth/login': () => token('access-1'),
+      'GET /api/v1/auth/me': me,
+      'POST /api/v1/auth/refresh': () => problem(status, 'The session is invalid.'),
+    });
+    const store = new SessionStore(() => now);
+    await store.signIn(ACCOUNT.email, PASSWORD);
+
+    now = 850_000;
+    expect(await store.tokenForRequest()).toBeNull();
+    expect(store.getSnapshot()).toEqual({ status: 'signed-out' });
+  });
+
+  it('restores the session later when the API could not answer on page load', async () => {
+    vi.useFakeTimers();
+    let down = true;
+    fakeApi({
+      'POST /api/v1/auth/refresh': () => (down ? problem(503, 'Not now.') : token('access-1')),
+      'GET /api/v1/auth/me': me,
+    });
+    const store = new SessionStore();
+    await store.restore();
+    expect(store.getSnapshot()).toEqual({ status: 'signed-out' });
+
+    down = false;
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await vi.waitFor(() => {
+      expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: ACCOUNT });
+    });
+  });
+
+  it('stops retrying once the user signs out', async () => {
+    vi.useFakeTimers();
+    const calls = fakeApi({
+      'POST /api/v1/auth/refresh': () => problem(503, 'Not now.'),
+      'POST /api/v1/auth/logout': () => problem(503, 'Not now.'),
+    });
+    const store = new SessionStore();
+    await store.restore();
+    await expect(store.signOut()).rejects.toMatchObject({ status: 503 });
+
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    expect(calls.filter((call) => call === 'POST /api/v1/auth/refresh')).toHaveLength(1);
   });
 });
 

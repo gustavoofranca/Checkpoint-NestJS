@@ -7,6 +7,8 @@ export type SessionState =
 
 // Refresh this long before the access token expires, so requests never carry an expired one.
 const REFRESH_MARGIN_MS = 60_000;
+// How long to wait before trying a refresh that failed for a passing reason.
+const REFRESH_RETRY_MS = 30_000;
 
 // Login, refresh and logout each replace or drop the one refresh cookie that every tab shares, so
 // they run one at a time across tabs: two refreshes with the same cookie look like theft to the
@@ -106,10 +108,12 @@ export class SessionStore {
     try {
       await this.adopt(await unwrap(authApi.POST('/api/v1/auth/refresh')));
     } catch (error) {
-      // 401: no session or an expired one. Anything else leaves the user signed out too, since a
-      // request with a stale token would fail anyway.
-      if (!(error instanceof ApiError) || error.status !== 0) {
+      // Only a 401 or a 403 says there is no session. A network failure, a 429 or a 5xx says
+      // nothing about it: keep what is on screen and try again, on a timer or on the next request.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         this.clear();
+      } else {
+        this.refreshIn(REFRESH_RETRY_MS);
       }
     }
   }
@@ -117,13 +121,14 @@ export class SessionStore {
   private acceptToken(token: AccessToken): void {
     this.accessToken = token.accessToken;
     this.expiresAt = this.now() + token.expiresIn * 1000;
+    this.refreshIn(Math.max(token.expiresIn * 1000 - REFRESH_MARGIN_MS, 0));
+  }
+
+  private refreshIn(delayMs: number): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(
-      () => {
-        void this.refresh();
-      },
-      Math.max(token.expiresIn * 1000 - REFRESH_MARGIN_MS, 0),
-    );
+    this.timer = setTimeout(() => {
+      void this.refresh();
+    }, delayMs);
   }
 
   private clear(): void {
