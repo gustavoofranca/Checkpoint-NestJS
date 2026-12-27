@@ -33,9 +33,11 @@ export function SearchField() {
   }, []);
   // When the URL changes from elsewhere (a link, the back button), the field follows it. Adjusting
   // state while rendering, instead of in an effect, avoids a second render with the stale value.
-  const [synced, setSynced] = useState(current);
-  if (synced !== current) {
-    setSynced(current);
+  // A new page counts even when neither address has a search: following it drops a search still
+  // waiting to be sent, which would otherwise pull the visitor back to the catalog.
+  const [synced, setSynced] = useState({ current, pathname: location.pathname });
+  if (synced.current !== current || synced.pathname !== location.pathname) {
+    setSynced({ current, pathname: location.pathname });
     // The address can be the field's own search, sent trimmed: copying that back would delete
     // the space the visitor has just typed.
     if (current !== value.trim()) {

@@ -47,6 +47,39 @@ describe('SearchField', () => {
     expect(router.state.location.search).toBe('?q=dark+souls');
   });
 
+  it('does not pull the visitor back from a page opened before the search was sent', async () => {
+    const { router, box } = renderSearch('/');
+
+    await userEvent.setup().type(box, 'had');
+    await act(() => router.navigate('/games/hades'));
+    await pause();
+
+    expect(router.state.location.pathname).toBe('/games/hades');
+    expect(box.value).toBe('');
+  });
+
+  it('drops a pending search when the visitor goes back', async () => {
+    const { router, box } = renderSearch('/');
+    await act(() => router.navigate('/games/hades'));
+
+    await userEvent.setup().type(box, 'had');
+    await act(() => router.navigate(-1));
+    await pause();
+
+    expect(router.state.location.pathname + router.state.location.search).toBe('/');
+    expect(box.value).toBe('');
+  });
+
+  it('opens the catalog with a search typed on another page', async () => {
+    const { router, box } = renderSearch('/games/hades');
+
+    await userEvent.setup().type(box, 'dark ');
+    await pause();
+
+    expect(router.state.location.pathname + router.state.location.search).toBe('/?q=dark');
+    expect(box.value).toBe('dark ');
+  });
+
   it('follows the address when it changes from elsewhere', async () => {
     const { router, box } = renderSearch('/?q=portal');
     expect(box.value).toBe('portal');
