@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +13,22 @@ const read = (path: string) => readFile(join(ROOT, path), 'utf8');
 function variablesIn(text: string, pattern: RegExp): Set<string> {
   return new Set([...text.matchAll(pattern)].map((match) => match[1] ?? ''));
 }
+
+describe('line endings', () => {
+  // Git for Windows defaults to core.autocrlf=true. Without .gitattributes a clone there gets
+  // CRLF, which Prettier rejects and the shell scripts run in containers cannot take.
+  it('checks every text file out with LF and leaves every binary file untouched', () => {
+    // One line per tracked file: index ending, working tree ending, attributes, a tab, the path.
+    const files = execFileSync('git', ['ls-files', '--eol'], { cwd: ROOT, encoding: 'utf8' })
+      .split('\n')
+      .filter((line) => line !== '');
+    const textWithLf = /^i\/(lf|none) .*attr\/text=auto eol=lf *\t/;
+    const markedBinary = /^i\/-text .*attr\/-text *\t/;
+
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((line) => !textWithLf.test(line) && !markedBinary.test(line))).toEqual([]);
+  });
+});
 
 describe('.env.example', () => {
   it('documents every variable read by the API, the CLIs and the compose files, and no other', async () => {

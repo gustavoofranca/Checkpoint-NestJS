@@ -1,0 +1,5 @@
+# LF in every checkout, whatever core.autocrlf says (Git for Windows defaults to true). With CRLF
+# Prettier rejects every file and the shell script PostgreSQL runs on first start breaks.
+* text=auto eol=lf
+
+*.png binary
