@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { type BeforeApplicationShutdown, Logger } from '@nestjs/common';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
 import { reportError } from '../../common/error-reporting/sentry';
@@ -9,7 +9,7 @@ import { SyncAlreadyRunningError, SyncRunsService } from './sync-runs.service';
 
 // Runs in the worker process only (src/worker.ts); the HTTP process just enqueues.
 @Processor(SYNC_QUEUE)
-export class SyncProcessor extends WorkerHost {
+export class SyncProcessor extends WorkerHost implements BeforeApplicationShutdown {
   private readonly logger = new Logger(SyncProcessor.name);
 
   constructor(
@@ -17,6 +17,12 @@ export class SyncProcessor extends WorkerHost {
     private readonly runs: SyncRunsService,
   ) {
     super();
+  }
+
+  // Lets the job in progress finish while the database and Redis are still open. BullMQ's own module
+  // closes the worker too, but it is global, so Nest runs its shutdown hook after theirs.
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.worker.close();
   }
 
   async process(job: Job<SyncJobData>): Promise<void> {
