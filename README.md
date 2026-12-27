@@ -191,7 +191,7 @@ cd web && npm test           # tests in jsdom
 
 The API has unit tests beside the code, and e2e tests that go through HTTP against a real
 PostgreSQL and Redis. At 1.0.0 there were 396, covering 98.05% of lines and 86.28% of branches;
-85% is enforced for both. The web app has 106 tests (components, pages, the session store, data
+85% is enforced for both. The web app has 145 tests (components, pages, the session store, data
 hooks, the save indicator and error handling). CI also runs lint, type checks, `npm audit`, a
 secret scan, CodeQL, a drift check of the committed OpenAPI document and a build of both
 production images. How the tests are organised: [api/test/README.md](api/test/README.md).

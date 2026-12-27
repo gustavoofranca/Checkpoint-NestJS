@@ -108,9 +108,11 @@ Check it with `curl -fsS https://checkpoint.example.com/api/v1/health/ready`, th
 ## Rules for a public demo
 
 - Keep `SEED_DEMO_PASSWORD` private. Running the seed again does not change the password of demo
-  accounts that already exist.
+  accounts that already exist. It does rewrite catalog fields (title, price, genres, `synced_at`)
+  from the snapshot bundled with the code, until the next sync.
 - Registration is open, and there is no setting to close it.
 - The app has no moderation: nobody, admins included, can remove another user's review through it.
+  It takes database work: [Removing a review](#removing-a-review).
 - Keep `ENABLE_DOCS=false` (no Swagger UI) and `METRICS_TOKEN` empty (`/api/v1/metrics` answers
   404).
 - Admins only gain the catalog sync endpoints. Promote no account unless you need them.
@@ -131,7 +133,8 @@ SELECT id, body FROM reviews WHERE game_id = (SELECT id FROM games WHERE slug = 
 
 BEGIN;
 SELECT id FROM games WHERE slug = 'game-slug' FOR UPDATE;
-DELETE FROM reviews WHERE id = 'review-id';
+DELETE FROM reviews WHERE id = 'review-id'
+  AND game_id = (SELECT id FROM games WHERE slug = 'game-slug');
 UPDATE games SET
   rating_count = (SELECT count(*) FROM reviews WHERE game_id = games.id),
   rating_average = (SELECT coalesce(round(avg(rating), 2), 0) FROM reviews WHERE game_id = games.id)
@@ -163,11 +166,13 @@ dc exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" restore_check'
 A real restore **replaces the current database**, so back that up first:
 
 ```sh
-dc stop api worker
-dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d postgres --clean --create --exit-on-error' < ~/backups/FILE.dump
-dc up -d --wait
+dc stop api worker &&
+dc exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d postgres --clean --if-exists --create --exit-on-error' < ~/backups/FILE.dump &&
+dc up -d --wait &&
 dc restart web
 ```
+
+If the restore fails, leave the API stopped and restore the backup taken just before.
 
 ## Update
 
@@ -178,7 +183,7 @@ migrations before the API starts.
 git pull --ff-only
 dc up -d --build --wait
 dc restart web
-curl -fsS https://checkpoint.example.com/api/v1/health/ready
+curl -fsS --retry 5 --retry-delay 2 https://checkpoint.example.com/api/v1/health/ready
 ```
 
 nginx looks up `api` when it starts; restarting `web` picks up the new container. Untested.

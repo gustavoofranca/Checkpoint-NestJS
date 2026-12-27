@@ -24,16 +24,20 @@ Updated by the agent at the end of every phase. Newest entry first.
   - Web: "Load more", "Show every game" and the sign-in and sign-up buttons keep the keyboard
     focus; a second activation sends nothing
   - Web: a profile says when it lists only the latest reviews
+  - Web: "Load more" pressed while the list is refreshing asks for the page once the refresh ends
+  - The seed says when it skips a demo user
   - `docs/DEPLOY.md`: publishing behind an edge proxy, with backup, restore, update and the
     removal of a review
-  - This closes one open item of the entry below (focus lost after "Show every game" and on
-    buttons that wait) and changes another, about "Load more" during a refresh (see below)
+  - This closes two open items of the entry below: focus lost after "Show every game" and on
+    buttons that wait, and "Load more" during a refresh
 - Decisions not dictated by the spec:
   - A demo account is one whose email and username both match. The seed skips a demo user it
     cannot match, for reviews and library alike, instead of aborting
   - Only a `RUNNING` run takes progress counts, and a progress write that fails is logged without
     ending the sync
   - A button that waits takes `aria-disabled` instead of `disabled`, so it stays focusable
+  - A press during a refresh is sent when the refresh ends, once; not if the refresh failed, found
+    no further page, or the catalog changed to another list meanwhile
   - A page of results the person asked for moves the focus to its first item, even when "Load
     more" stays; scrolling loads nothing while the button has the focus
   - The catalog's screen-reader-only heading is on screen while it has the focus
@@ -41,29 +45,31 @@ Updated by the agent at the end of every phase. Newest entry first.
 - Verification (command → result):
   - `api/`: `npm test` (144 tests), `typecheck`, `lint`, `build`,
     `prettier --check --end-of-line auto .` → pass
-  - `web/`: the same five → pass, 136 tests
+  - `web/`: the same five → pass, 145 tests
   - `test/seed.e2e-spec.ts` and `test/sync-runs.e2e-spec.ts` against PostgreSQL 17, without Redis
-    (a temporary config set a placeholder `REDIS_URL`) → 17 of 17
+    (a temporary config set a placeholder `REDIS_URL`) → 16 of 16
   - The code changes have tests that failed before them, except the heading on screen, which was
     seen failing and then passing in the browser
   - Seed CLI on a throwaway PostgreSQL 17 database → "created 2 demo users, 16 demo reviews and
-    20 demo library entries."; again → 0, 0 and 0
+    20 demo library entries."; again → 0, 0 and 0. With `demo_ana` taken by another account → 1,
+    8 and 10, and the line about the skipped demo user
   - `docs/DEPLOY.md`, database work only, on a local PostgreSQL 17: the removal SQL (rolled
-    back), the backup, the trial restore and the real restore → as described
+    back), the backup, the trial restore and the real restore → as described. After the final
+    review: the removal SQL with the review's own game (1 row) and another game's slug (0 rows), the
+    restore command with the database present and absent, and the restore block with a stubbed `dc`
+    whose `pg_restore` fails → `up` not run
   - Chrome, a build of the web app against a fake API, at 360 and 1280 px, for part of the flows:
     sign-in and sign-up, "Load more" in the catalog, "Show every game", the latest-reviews note,
-    and "Load more" on reviews and in the library (these two before its last change)
+    and "Load more" on reviews and in the library (these two before its last change); all before
+    the change for a press during a refresh
 - Known limitations / open questions:
   - Not run: the e2e tests that need Redis (the ones that run a sync among them), Docker and CI
   - `docs/DEPLOY.md` has not been followed on a server: Compose, PostgreSQL 18, Caddy, the nginx
     restart and the edge network are untried
-  - `docs/DEPLOY.md`: the restore commands are not chained, so `dc up` still runs if
-    `pg_restore` fails; the `DELETE` of a review is not tied to the game slug used around it
-  - The seed gives no warning when it skips a demo user
   - A demo review or library entry removed in the app comes back on the next seed
   - Web: not run against the real API; no Firefox, Safari, touch device or screen reader
-  - Web: "Load more" pressed while the list is refreshing no longer cancels the refresh, but it
-    asks for no page and has to be pressed again
+  - Web: "Load more" pressed during a refresh that then fails asks for no page and has to be
+    pressed again
   - Web: "Try again" after a failed first load still drops the focus on the body
 
 ---

@@ -116,6 +116,11 @@ Also: a 404 page and an error boundary with a retry action.
 - Empty states say what is empty and offer the next action
 - Errors show a human message and the request id from the Problem Details response
 - Optimistic update for the library status, rolled back on failure
+- A button that waits for its own request keeps the keyboard focus and ignores a second activation
+  (the review form moves the focus to its heading before disabling its buttons)
+- "Load more" moves the focus to the first new item, unless the person has gone elsewhere; pressed
+  during a refresh of the list, it waits for it. A profile with more reviews than it lists says it
+  shows the latest ones
 - Fully usable by keyboard, visible focus ring, WCAG AA contrast, labelled inputs, `alt` text
 - Works from 360 px wide. Grid goes 1, 2, 3, 4 columns.
 - Images lazy-loaded with explicit dimensions

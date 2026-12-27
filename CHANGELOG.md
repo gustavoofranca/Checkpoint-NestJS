@@ -38,6 +38,9 @@ each phase, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 - Fix: the seed no longer writes demo reviews under a real account that holds a demo username
 - Fix (web): "Load more", "Show every game" and the sign-in and sign-up buttons keep the keyboard
   focus, and a second press does not send the request again
+- Fix (web): "Load more" pressed while the list is refreshing asks for the page once the refresh
+  ends
+- The seed says when it skips a demo user because another account holds its username or email
 - A profile says when it lists only the latest reviews
 - Docs: `docs/DEPLOY.md`, a guide to publishing behind an edge proxy, not yet run on a server
 - Known: the `/` search shortcut cannot be turned off; it and the other open items are in
