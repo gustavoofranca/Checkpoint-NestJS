@@ -14,6 +14,60 @@ Updated by the agent at the end of every phase. Newest entry first.
 
 ---
 
+### Demo libraries, sync progress and keyboard focus — 2026-12-27
+- Status: done; the open items are listed below
+- Built:
+  - The seed gives both demo users a library of 10 games each, with every status; a re-run keeps
+    a status changed in the app
+  - A running sync writes its counts after each game, so `GET /admin/sync/runs` shows it moving
+  - Fix: demo reviews were written under a real account that held a demo username
+  - Web: "Load more", "Show every game" and the sign-in and sign-up buttons keep the keyboard
+    focus; a second activation sends nothing
+  - Web: a profile says when it lists only the latest reviews
+  - `docs/DEPLOY.md`: publishing behind an edge proxy, with backup, restore, update and the
+    removal of a review
+  - This closes one open item of the entry below (focus lost after "Show every game" and on
+    buttons that wait) and changes another, about "Load more" during a refresh (see below)
+- Decisions not dictated by the spec:
+  - A demo account is one whose email and username both match. The seed skips a demo user it
+    cannot match, for reviews and library alike, instead of aborting
+  - Only a `RUNNING` run takes progress counts, and a progress write that fails is logged without
+    ending the sync
+  - A button that waits takes `aria-disabled` instead of `disabled`, so it stays focusable
+  - A page of results the person asked for moves the focus to its first item, even when "Load
+    more" stays; scrolling loads nothing while the button has the focus
+  - The catalog's screen-reader-only heading is on screen while it has the focus
+- Dependencies added (name@version): none
+- Verification (command → result):
+  - `api/`: `npm test` (144 tests), `typecheck`, `lint`, `build`,
+    `prettier --check --end-of-line auto .` → pass
+  - `web/`: the same five → pass, 136 tests
+  - `test/seed.e2e-spec.ts` and `test/sync-runs.e2e-spec.ts` against PostgreSQL 17, without Redis
+    (a temporary config set a placeholder `REDIS_URL`) → 17 of 17
+  - The code changes have tests that failed before them, except the heading on screen, which was
+    seen failing and then passing in the browser
+  - Seed CLI on a throwaway PostgreSQL 17 database → "created 2 demo users, 16 demo reviews and
+    20 demo library entries."; again → 0, 0 and 0
+  - `docs/DEPLOY.md`, database work only, on a local PostgreSQL 17: the removal SQL (rolled
+    back), the backup, the trial restore and the real restore → as described
+  - Chrome, a build of the web app against a fake API, at 360 and 1280 px, for part of the flows:
+    sign-in and sign-up, "Load more" in the catalog, "Show every game", the latest-reviews note,
+    and "Load more" on reviews and in the library (these two before its last change)
+- Known limitations / open questions:
+  - Not run: the e2e tests that need Redis (the ones that run a sync among them), Docker and CI
+  - `docs/DEPLOY.md` has not been followed on a server: Compose, PostgreSQL 18, Caddy, the nginx
+    restart and the edge network are untried
+  - `docs/DEPLOY.md`: the restore commands are not chained, so `dc up` still runs if
+    `pg_restore` fails; the `DELETE` of a review is not tied to the game slug used around it
+  - The seed gives no warning when it skips a demo user
+  - A demo review or library entry removed in the app comes back on the next seed
+  - Web: not run against the real API; no Firefox, Safari, touch device or screen reader
+  - Web: "Load more" pressed while the list is refreshing no longer cancels the refresh, but it
+    asks for no page and has to be pressed again
+  - Web: "Try again" after a failed first load still drops the focus on the body
+
+---
+
 ### Fixes after 1.0.0 — 2026-12-26 to 2026-12-27
 - Status: done; the open items are listed below
 - Built:

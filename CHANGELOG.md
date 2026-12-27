@@ -33,6 +33,13 @@ each phase, is in [docs/PROGRESS.md](docs/PROGRESS.md).
 - Fix (web): form controls have a 3:1 edge, the sticky header no longer hides the focused element,
   "Sign up" stays out of the header on phones, and the account menu no longer trips the Content
   Security Policy
+- The demo accounts get a library with games in every status
+- A running sync shows its progress in `GET /admin/sync/runs`
+- Fix: the seed no longer writes demo reviews under a real account that holds a demo username
+- Fix (web): "Load more", "Show every game" and the sign-in and sign-up buttons keep the keyboard
+  focus, and a second press does not send the request again
+- A profile says when it lists only the latest reviews
+- Docs: `docs/DEPLOY.md`, a guide to publishing behind an edge proxy, not yet run on a server
 - Known: the `/` search shortcut cannot be turned off; it and the other open items are in
   [docs/PROGRESS.md](docs/PROGRESS.md)
 
