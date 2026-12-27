@@ -9,8 +9,18 @@ const ACCOUNT = {
   role: 'USER',
   createdAt: '2026-10-01T00:00:00.000Z',
 };
+const OTHER_ACCOUNT = {
+  ...ACCOUNT,
+  id: '0199d4a2-0000-7000-8000-000000000002',
+  email: 'bia@checkpoint.test',
+  username: 'demo_bia',
+};
+const PASSWORD = 'correct horse battery staple';
 const token = (value: string) =>
   json(200, { accessToken: value, tokenType: 'Bearer', expiresIn: 900 });
+// Like the API, answers for the owner of the token it gets.
+const me = (request: Request) =>
+  json(200, request.headers.get('Authorization') === 'Bearer access-bia' ? OTHER_ACCOUNT : ACCOUNT);
 
 describe('SessionStore', () => {
   afterEach(() => {
@@ -91,5 +101,74 @@ describe('SessionStore', () => {
 
     expect(store.getSnapshot()).toEqual({ status: 'signed-out' });
     expect(await store.tokenForRequest()).toBeNull();
+  });
+
+  it('follows the shared cookie to another account without lending its token to older requests', async () => {
+    let now = 0;
+    fakeApi({
+      'POST /api/v1/auth/login': () => token('access-ana'),
+      'GET /api/v1/auth/me': me,
+      // Another tab has signed out and signed in as Bia since: the cookie is hers now.
+      'POST /api/v1/auth/refresh': () => token('access-bia'),
+    });
+    const store = new SessionStore(() => now);
+    await store.signIn(ACCOUNT.email, PASSWORD);
+
+    now = 850_000;
+    // Asked for while Ana was on screen: it must not leave with Bia's token.
+    expect(await store.tokenForRequest()).toBeNull();
+    expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: OTHER_ACCOUNT });
+    expect(await store.tokenForRequest()).toBe('access-bia');
+  });
+
+  it('keeps the old account and token while the owner of a new token is unknown', async () => {
+    let now = 0;
+    fakeApi({
+      'POST /api/v1/auth/login': () => token('access-ana'),
+      'GET /api/v1/auth/me': (request) =>
+        request.headers.get('Authorization') === 'Bearer access-bia'
+          ? Promise.reject(new TypeError('network down'))
+          : me(request),
+      'POST /api/v1/auth/refresh': () => token('access-bia'),
+    });
+    const store = new SessionStore(() => now);
+    await store.signIn(ACCOUNT.email, PASSWORD);
+
+    now = 850_000;
+    expect(await store.tokenForRequest()).toBe('access-ana');
+    expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: ACCOUNT });
+  });
+
+  it('swaps token and account together when signing in over another account', async () => {
+    let logins = 0;
+    let answerForBia: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answerForBia = resolve;
+    });
+    const calls = fakeApi({
+      'POST /api/v1/auth/login': () => {
+        logins += 1;
+        return token(logins === 1 ? 'access-ana' : 'access-bia');
+      },
+      'GET /api/v1/auth/me': async (request) => {
+        if (request.headers.get('Authorization') === 'Bearer access-bia') {
+          await held;
+        }
+        return me(request);
+      },
+    });
+    const store = new SessionStore();
+    await store.signIn(ACCOUNT.email, PASSWORD);
+
+    const signingIn = store.signIn(OTHER_ACCOUNT.email, PASSWORD);
+    await vi.waitFor(() => {
+      expect(calls.filter((call) => call === 'GET /api/v1/auth/me')).toHaveLength(2);
+    });
+    expect(await store.tokenForRequest()).toBe('access-ana');
+
+    answerForBia();
+    await signingIn;
+    expect(await store.tokenForRequest()).toBe('access-bia');
+    expect(store.getSnapshot()).toEqual({ status: 'signed-in', account: OTHER_ACCOUNT });
   });
 });

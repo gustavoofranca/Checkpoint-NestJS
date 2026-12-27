@@ -15,7 +15,7 @@ export class SessionStore {
   private state: SessionState = { status: 'restoring' };
   private accessToken: string | null = null;
   private expiresAt = 0;
-  private refreshing: Promise<boolean> | null = null;
+  private refreshing: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<() => void>();
 
@@ -32,29 +32,25 @@ export class SessionStore {
 
   // The token for the next API request, renewed first when it is about to expire.
   readonly tokenForRequest = async (): Promise<string | null> => {
+    const askedBy = this.accountId();
     if (this.accessToken !== null && this.now() >= this.expiresAt - REFRESH_MARGIN_MS) {
       await this.refresh();
     }
-    return this.accessToken;
+    // A request made while one account was on screen never leaves with another one's token.
+    return this.accountId() === askedBy ? this.accessToken : null;
   };
 
   // Called once on page load. Without a valid refresh cookie the visitor is simply signed out.
   async restore(): Promise<void> {
-    if (!(await this.refresh())) {
+    await this.refresh();
+    if (this.state.status === 'restoring') {
       this.setState({ status: 'signed-out' });
-      return;
-    }
-    try {
-      await this.loadAccount();
-    } catch {
-      this.clear();
     }
   }
 
   async signIn(email: string, password: string): Promise<void> {
     const token = await unwrap(authApi.POST('/api/v1/auth/login', { body: { email, password } }));
-    this.acceptToken(token);
-    await this.loadAccount();
+    await this.adopt(token);
   }
 
   async signUp(email: string, username: string, password: string): Promise<void> {
@@ -70,38 +66,40 @@ export class SessionStore {
     }
   }
 
-  private async loadAccount(): Promise<void> {
-    const token = this.accessToken;
-    if (token === null) {
-      this.setState({ status: 'signed-out' });
-      return;
-    }
+  private accountId(): string | null {
+    return this.state.status === 'signed-in' ? this.state.account.id : null;
+  }
+
+  // The token and the account it belongs to change together. Every tab shares the refresh cookie,
+  // so a new token may be someone else's: the API says whose it is before it is used.
+  private async adopt(token: AccessToken): Promise<void> {
     const account = await unwrap(
-      authApi.GET('/api/v1/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
+      authApi.GET('/api/v1/auth/me', {
+        headers: { Authorization: `Bearer ${token.accessToken}` },
+      }),
     );
+    this.acceptToken(token);
     this.setState({ status: 'signed-in', account });
   }
 
   // Concurrent callers share one refresh: the API rotates the cookie on every use, and a second
   // refresh with the old cookie would be treated as reuse and end the session.
-  private refresh(): Promise<boolean> {
+  private refresh(): Promise<void> {
     this.refreshing ??= this.requestRefresh().finally(() => {
       this.refreshing = null;
     });
     return this.refreshing;
   }
 
-  private async requestRefresh(): Promise<boolean> {
+  private async requestRefresh(): Promise<void> {
     try {
-      this.acceptToken(await unwrap(authApi.POST('/api/v1/auth/refresh')));
-      return true;
+      await this.adopt(await unwrap(authApi.POST('/api/v1/auth/refresh')));
     } catch (error) {
       // 401: no session or an expired one. Anything else leaves the user signed out too, since a
       // request with a stale token would fail anyway.
       if (!(error instanceof ApiError) || error.status !== 0) {
         this.clear();
       }
-      return false;
     }
   }
 
