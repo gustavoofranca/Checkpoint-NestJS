@@ -7,7 +7,10 @@ export default function setup(): void {
   if (process.env.DATABASE_URL === undefined) {
     throw new Error('DATABASE_URL must be set to run the e2e tests');
   }
-  execFileSync(join(process.cwd(), 'node_modules', '.bin', 'prisma'), ['migrate', 'deploy'], {
+  // Node runs the CLI's script itself: node_modules/.bin/prisma is a shell script, which
+  // execFileSync cannot start on Windows.
+  const prisma = join(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
+  execFileSync(process.execPath, [prisma, 'migrate', 'deploy'], {
     env: process.env,
     stdio: 'pipe',
   });
