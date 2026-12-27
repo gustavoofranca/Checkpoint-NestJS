@@ -58,10 +58,7 @@ export function AccountMenu() {
         <Link to={`/sign-in?from=${from}`} className={buttonClass('ghost')}>
           Sign in
         </Link>
-        <Link
-          to={`/sign-up?from=${from}`}
-          className={`${buttonClass('primary')} hidden sm:inline-flex`}
-        >
+        <Link to={`/sign-up?from=${from}`} className={`${buttonClass('primary')} max-sm:hidden`}>
           Sign up
         </Link>
         {failure !== null && (

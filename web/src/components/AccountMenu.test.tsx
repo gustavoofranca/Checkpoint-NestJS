@@ -86,4 +86,19 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  // Below 640 px the header has no room for both links. jsdom applies no CSS, so this holds the
+  // rule that hides it: max-sm:hidden is a media query and wins over the inline-flex every button
+  // has; a bare `hidden` comes before it in the built CSS and loses.
+  it('leaves "Sign up" out of the header on a phone', async () => {
+    const api = fakeSessionApi();
+    api.logoutFails = false;
+    await act(() => session.signOut());
+    renderMenu();
+
+    const classes = screen.getByRole('link', { name: 'Sign up' }).classList;
+
+    expect(classes).toContain('max-sm:hidden');
+    expect(classes).not.toContain('hidden');
+  });
 });
