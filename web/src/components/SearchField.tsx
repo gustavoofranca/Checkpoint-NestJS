@@ -66,7 +66,12 @@ export function SearchField() {
         next.set('q', query);
       }
       const search = next.toString();
-      void navigate(search === '' ? '/' : `/?${search}`, { replace: location.pathname === '/' });
+      void navigate(search === '' ? '/' : `/?${search}`, {
+        replace: location.pathname === '/',
+        // The visitor may still be typing. flushSync commits the page at once, with no view
+        // transition: while one is being captured, what is typed is lost.
+        flushSync: true,
+      });
     }, DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);

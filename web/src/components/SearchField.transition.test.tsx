@@ -91,6 +91,25 @@ describe('SearchField during a page transition', () => {
     });
   });
 
+  // From another page the search itself opens the catalog, and the visitor may still be typing. A
+  // view transition holds the new page back for a moment, and a letter typed then is lost.
+  it('keeps a letter typed while its own search is opening the catalog', async () => {
+    const { router, box } = renderApp();
+    await act(() => router.navigate('/games/hades'));
+    search(box, 'dark');
+    const transitions = likeABrowser({ captureMs: 500 });
+
+    await vi.waitFor(() => {
+      expect(address()).toBe('/?q=dark');
+    });
+    typeOutsideAct(box, 'darks');
+    await wait();
+
+    expect(box.value).toBe('darks');
+    expect(address()).toBe('/?q=darks');
+    expect(transitions).not.toHaveBeenCalled();
+  });
+
   // A key can arrive after the browser has moved and before React has rendered the new page. The
   // search it starts records the new address, so only the commit can cancel it.
   it('drops a letter typed before the page the browser moved to is rendered', async () => {
