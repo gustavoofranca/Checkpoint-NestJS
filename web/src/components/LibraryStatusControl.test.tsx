@@ -32,6 +32,10 @@ async function libraryControl() {
   const writes: ((accepted: boolean) => void)[] = [];
   const api = { down: false, writes };
   fakeApi({
+    [`DELETE ${ENTRY}`]: () => {
+      saved = null;
+      return new Response(null, { status: 204 });
+    },
     [`GET ${ENTRY}`]: () => {
       if (api.down) {
         return problem(503, 'Down.');
@@ -138,5 +142,23 @@ describe('LibraryStatusControl', () => {
     await answer(api, true, false);
 
     expect(shownAsChosen()).toEqual(['Playing']);
+  });
+
+  it('keeps the keyboard on the heading when "Remove" takes itself away', async () => {
+    const api = await libraryControl();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Playing' }));
+    await vi.waitFor(() => {
+      expect(api.writes).toHaveLength(1);
+    });
+    await answer(api, true);
+    screen.getByRole('button', { name: 'Remove' }).focus();
+
+    await user.keyboard('{Enter}');
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'In your library' }));
   });
 });
