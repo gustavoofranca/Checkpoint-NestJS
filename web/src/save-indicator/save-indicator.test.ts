@@ -58,4 +58,3 @@ describe('SaveIndicator', () => {
     expect(indicator.getSnapshot()).toBe('saved');
   });
 });
-
