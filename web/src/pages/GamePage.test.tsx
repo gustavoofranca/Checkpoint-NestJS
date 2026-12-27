@@ -3,10 +3,17 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACCOUNT_QUERY_KEYS } from '../api/queries';
-import type { GameDetail } from '../api/types';
+import {
+  ACCOUNT_QUERY_KEYS,
+  gameQuery,
+  libraryEntryQuery,
+  ownReviewQuery,
+  reviewsQuery,
+} from '../api/queries';
+import type { GameDetail, Review } from '../api/types';
 import { session } from '../session/session-store';
 import { fakeApi, json, problem } from '../test/fake-api';
+import { failedRefetch } from '../test/refetch';
 import { GamePage } from './GamePage';
 
 const ANA = {
@@ -39,6 +46,15 @@ const HADES: GameDetail = {
   publishers: [],
 };
 
+const REVIEW: Review = {
+  id: 'review-1',
+  rating: 4,
+  body: 'Great run.',
+  createdAt: '2026-10-02T00:00:00.000Z',
+  updatedAt: '2026-10-02T00:00:00.000Z',
+  author: { username: 'demo_caio' },
+};
+
 const GET_ENTRY = `GET /api/v1/me/library/${HADES.id}`;
 const PUT_ENTRY = `PUT /api/v1/me/library/${HADES.id}`;
 
@@ -52,7 +68,7 @@ async function gamePage(changes: Routes = {}) {
       json(200, { accessToken: `access-${owner.username}`, tokenType: 'Bearer', expiresIn: 900 }),
     'GET /api/v1/auth/me': () => json(200, owner),
     'GET /api/v1/games/hades': () => json(200, HADES),
-    'GET /api/v1/games/hades/reviews': () => json(200, { data: [], nextCursor: null }),
+    'GET /api/v1/games/hades/reviews': () => json(200, { data: [REVIEW], nextCursor: null }),
     'GET /api/v1/games/hades/reviews/me': () => problem(404, 'No review yet.'),
     [GET_ENTRY]: () => problem(404, 'Not in the library.'),
     ...changes,
@@ -105,6 +121,28 @@ describe('GamePage', () => {
 
     await switchToBia();
 
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['the game', 'GET /api/v1/games/hades', gameQuery('hades').queryKey],
+    ['the own review', 'GET /api/v1/games/hades/reviews/me', ownReviewQuery('hades').queryKey],
+    ['the library entry', GET_ENTRY, libraryEntryQuery(HADES.id).queryKey],
+    ['the reviews', 'GET /api/v1/games/hades/reviews', reviewsQuery('hades').queryKey],
+  ])('keeps the page and the draft when a refresh of %s fails', async (_what, route, queryKey) => {
+    const { queries, routes } = await gamePage();
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'Review' }), 'Half a one');
+    await statusButton('Playing');
+    await screen.findByText(REVIEW.body);
+
+    routes[route] = () => problem(503, 'Down.');
+    await failedRefetch(queries, queryKey);
+
+    expect(screen.queryByRole<HTMLTextAreaElement>('textbox', { name: 'Review' })?.value).toBe(
+      'Half a one',
+    );
+    expect(screen.queryByRole('button', { name: 'Playing' })).not.toBeNull();
+    expect(screen.queryByText(REVIEW.body)).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

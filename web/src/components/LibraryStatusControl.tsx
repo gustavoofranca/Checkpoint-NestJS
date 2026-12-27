@@ -13,7 +13,7 @@ export function LibraryStatusControl({ game }: { game: GameDetail }) {
     headerImageUrl: game.headerImageUrl,
   });
 
-  if (entry.isError) {
+  if (entry.isLoadingError) {
     return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
   }
   const current = entry.data?.status ?? null;

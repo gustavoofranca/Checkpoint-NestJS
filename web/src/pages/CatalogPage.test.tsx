@@ -7,6 +7,7 @@ import { gamesQuery } from '../api/queries';
 import type { GameSummary } from '../api/types';
 import { SearchField } from '../components/SearchField';
 import { fakeApi, json, problem } from '../test/fake-api';
+import { failedRefetch } from '../test/refetch';
 import { CatalogPage } from './CatalogPage';
 
 const HADES: GameSummary = {
@@ -163,4 +164,21 @@ describe('CatalogPage', () => {
       expect(screen.getByRole('heading', { name: refreshed })).toBeTruthy();
     },
   );
+
+  it('keeps the cards on screen when a refresh of the list fails', async () => {
+    let down = false;
+    fakeApi({
+      'GET /api/v1/genres': () => json(200, { data: [] }),
+      'GET /api/v1/games': () =>
+        down ? problem(503, 'Down.') : json(200, { data: [HADES], nextCursor: null }),
+    });
+    const { queries } = renderCatalog('/');
+    await screen.findByRole('heading', { name: 'Hades' });
+
+    down = true;
+    await failedRefetch(queries, gamesQuery({ q: '', genre: '', sort: 'newest' }).queryKey);
+
+    expect(screen.queryByRole('heading', { name: 'Hades' })).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

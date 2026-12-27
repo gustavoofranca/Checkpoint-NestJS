@@ -23,7 +23,7 @@ export function ProfilePage() {
   if (profile.isPending) {
     return <div aria-busy className="skeleton h-40 rounded-card border border-border" />;
   }
-  if (profile.isError) {
+  if (profile.isLoadingError) {
     // 400 is the API refusing the username itself (a capital letter, say): nobody can have it.
     if (
       profile.error instanceof ApiError &&
@@ -135,7 +135,7 @@ function LibraryList({ status }: { status: LibraryStatus }) {
   if (library.isPending) {
     return <div aria-busy className="skeleton h-24 rounded-card border border-border" />;
   }
-  if (library.isError && !library.isFetchNextPageError) {
+  if (library.isLoadingError) {
     return <ErrorState error={library.error} onRetry={() => void library.refetch()} />;
   }
   const entries = library.data.pages.flatMap((page) => page.data);

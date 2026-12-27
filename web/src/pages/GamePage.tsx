@@ -24,7 +24,8 @@ export function GamePage() {
   if (game.isPending) {
     return <GameSkeleton />;
   }
-  if (game.isError) {
+  // Only when there is nothing to show: a refresh that fails keeps the page, and the draft on it.
+  if (game.isLoadingError) {
     // 400 is the API refusing the slug itself (a capital letter, say): no game is at that address.
     if (game.error instanceof ApiError && (game.error.isNotFound || game.error.status === 400)) {
       return <NotFoundPage />;

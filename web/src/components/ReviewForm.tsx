@@ -14,7 +14,7 @@ export function ReviewForm({ slug }: { slug: string }) {
   if (own.isPending) {
     return <div className="skeleton h-48 rounded-card border border-border" aria-hidden />;
   }
-  if (own.isError) {
+  if (own.isLoadingError) {
     return <ErrorState error={own.error} onRetry={() => void own.refetch()} />;
   }
   // Keyed by the saved review, so the form resets to it after a save or a delete.

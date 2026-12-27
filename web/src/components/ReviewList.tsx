@@ -19,7 +19,7 @@ export function ReviewList({ slug }: { slug: string }) {
       </ul>
     );
   }
-  if (reviews.isError && !reviews.isFetchNextPageError) {
+  if (reviews.isLoadingError) {
     return <ErrorState error={reviews.error} onRetry={() => void reviews.refetch()} />;
   }
   const list = reviews.data.pages.flatMap((page) => page.data);

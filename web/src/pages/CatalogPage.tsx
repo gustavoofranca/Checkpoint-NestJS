@@ -150,8 +150,8 @@ function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSea
       </ul>
     );
   }
-  // A failed "load more" keeps the pages already shown; only a failed first page replaces them.
-  if (games.isError && !games.isFetchNextPageError) {
+  // Only a failed first page has nothing to show; a failed refresh or "load more" keeps the pages.
+  if (games.isLoadingError) {
     return <ErrorState error={games.error} onRetry={() => void games.refetch()} />;
   }
 
