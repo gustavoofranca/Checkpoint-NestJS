@@ -60,7 +60,13 @@ export function CatalogPage() {
 
   return (
     <>
-      <h1 ref={heading} tabIndex={-1} className="sr-only">
+      {/* On screen while it holds the focus, so that the ring shows. Out of the flow and in the
+          page's top padding: nothing under it moves. */}
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="font-display sr-only rounded-control text-sm font-bold focus:not-sr-only focus:absolute focus:-mt-5 sm:focus:-mt-6"
+      >
         Game catalog
       </h1>
       {filters.q === '' && filters.genre === '' && <FeaturedRow />}
@@ -221,7 +227,12 @@ function Games({ filters, heading, onClearSearch }: GamesProps) {
       <Results
         empty={
           <EmptyState title={title}>
-            <Button ref={(element) => handOnFocus(element, toResults)} onClick={onClearSearch}>
+            <Button
+              ref={(element) => () => {
+                handOnFocus(element, toResults);
+              }}
+              onClick={onClearSearch}
+            >
               Show every game
             </Button>
           </EmptyState>

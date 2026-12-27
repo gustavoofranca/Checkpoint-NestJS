@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,24 +18,35 @@ function review(username: string): Review {
   };
 }
 
+// Three pages: one review, then two, then whatever a third would bring.
+function renderReviews() {
+  const asked: string[] = [];
+  fakeApi({
+    'GET /api/v1/games/hades/reviews': (request) => {
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      if (cursor === null) {
+        return json(200, { data: [review('demo_ana')], nextCursor: 'page-2' });
+      }
+      asked.push(cursor);
+      return json(200, { data: [review('demo_bea'), review('demo_cid')], nextCursor: 'page-3' });
+    },
+  });
+  const router = createMemoryRouter([{ path: '/', element: <ReviewList slug="hades" /> }]);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return asked;
+}
+
 describe('ReviewList', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it('moves the focus from "Load more" to the first new review', async () => {
-    fakeApi({
-      'GET /api/v1/games/hades/reviews': (request) =>
-        new URL(request.url).searchParams.has('cursor')
-          ? json(200, { data: [review('demo_bea'), review('demo_cid')], nextCursor: null })
-          : json(200, { data: [review('demo_ana')], nextCursor: 'page-2' }),
-    });
-    const router = createMemoryRouter([{ path: '/', element: <ReviewList slug="hades" /> }]);
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    renderReviews();
     const button = await screen.findByRole('button', { name: 'Load more' });
 
     button.focus();
@@ -45,5 +56,18 @@ describe('ReviewList', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(added);
     });
+  });
+
+  it('asks for the next page once for two activations before it re-renders', async () => {
+    const asked = renderReviews();
+    const button = await screen.findByRole('button', { name: 'Load more' });
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await screen.findByRole('link', { name: 'demo_bea' });
+
+    expect(asked).toEqual(['page-2']);
   });
 });

@@ -208,10 +208,13 @@ describe('CatalogPage', () => {
 
 const CELESTE: GameSummary = { ...HADES, id: '2', slug: 'celeste', title: 'Celeste' };
 const TUNIC: GameSummary = { ...HADES, id: '3', slug: 'tunic', title: 'Tunic' };
+const CUPHEAD: GameSummary = { ...HADES, id: '4', slug: 'cuphead', title: 'Cuphead' };
 
-// jsdom has no IntersectionObserver. This one says nothing until the test scrolls.
+// jsdom has no IntersectionObserver. Nothing is in view until the test scrolls to the button; from
+// then on this one also reports to whoever starts watching, as the real one does.
 function scrollStub() {
   const watching = new Set<() => void>();
+  let inView = false;
   vi.stubGlobal(
     'IntersectionObserver',
     class {
@@ -223,18 +226,31 @@ function scrollStub() {
       }
       observe() {
         watching.add(this.seen);
+        if (inView) {
+          setTimeout(() => {
+            if (watching.has(this.seen)) {
+              this.seen();
+            }
+          });
+        }
       }
       disconnect() {
         watching.delete(this.seen);
       }
     },
   );
-  return () => {
-    act(() => {
-      for (const seen of watching) {
-        seen();
-      }
-    });
+  return {
+    toButton: () => {
+      inView = true;
+      act(() => {
+        for (const seen of watching) {
+          seen();
+        }
+      });
+    },
+    away: () => {
+      inView = false;
+    },
   };
 }
 
@@ -275,7 +291,7 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
     vi.unstubAllGlobals();
   });
 
-  it('stays on the button while the next page loads, and asks for it once', async () => {
+  it('stays on the button while the page loads, asks once, then moves to the new game', async () => {
     scrollStub();
     const page = gate();
     const asked = pagedApi([HADES, CELESTE, TUNIC], async () => {
@@ -298,8 +314,55 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
     page.open();
     await screen.findByRole('heading', { name: 'Celeste' });
     expect(asked).toEqual(['1']);
-    // More pages remain: the button stays, and keeps the focus.
-    expect(document.activeElement).toBe(button);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(card('Celeste'));
+    });
+  });
+
+  it.each(['{Enter}', ' ', 'click'])(
+    'moves to the first new game after "%s", with more pages to come',
+    async (how) => {
+      scrollStub();
+      pagedApi([HADES, CELESTE, TUNIC]);
+      renderCatalog('/');
+      await screen.findByRole('heading', { name: 'Hades' });
+      const user = userEvent.setup();
+
+      if (how === 'click') {
+        await user.click(loadMore());
+      } else {
+        loadMore().focus();
+        await user.keyboard(how);
+      }
+      await screen.findByRole('heading', { name: 'Celeste' });
+
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(card('Celeste'));
+      });
+      expect(loadMore()).toBeTruthy();
+    },
+  );
+
+  it('leaves the focus where the visitor moved it while the page was loading', async () => {
+    scrollStub();
+    const page = gate();
+    pagedApi([HADES, CELESTE, TUNIC], async () => {
+      await page.wait;
+      return undefined;
+    });
+    renderCatalog('/');
+    await screen.findByRole('heading', { name: 'Hades' });
+    const sort = screen.getByLabelText('Sort by');
+
+    loadMore().focus();
+    await userEvent.setup().keyboard('{Enter}');
+    act(() => {
+      sort.focus();
+    });
+    page.open();
+    await screen.findByRole('heading', { name: 'Celeste' });
+
+    expect(document.activeElement).toBe(sort);
   });
 
   it('asks for the next page once for two activations before it re-renders', async () => {
@@ -333,14 +396,70 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
     });
   });
 
-  it('moves to the first new game when scrolling loads the last page under the focus', async () => {
-    const scroll = scrollStub();
-    pagedApi([HADES, CELESTE]);
+  it('does not load by scrolling while the button has the focus, and does once it left', async () => {
+    const view = scrollStub();
+    const asked = pagedApi([HADES, CELESTE]);
     renderCatalog('/');
     await screen.findByRole('heading', { name: 'Hades' });
+    const sort = screen.getByLabelText('Sort by');
 
     loadMore().focus();
-    scroll();
+    view.toButton();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(asked).toEqual([]);
+
+    act(() => {
+      sort.focus();
+    });
+    await screen.findByRole('heading', { name: 'Celeste' });
+
+    expect(asked).toEqual(['1']);
+    expect(document.activeElement).toBe(sort);
+  });
+
+  // A page asked for by scrolling is already on its way when the visitor gets to the button.
+  async function scrolledThenOnTheButton(games: GameSummary[]) {
+    const view = scrollStub();
+    const page = gate();
+    const asked = pagedApi(games, async () => {
+      await page.wait;
+      return undefined;
+    });
+    renderCatalog('/');
+    await screen.findByRole('heading', { name: 'Hades' });
+    view.toButton();
+    const button = await screen.findByRole('button', { name: 'Loading…' });
+    view.away();
+    button.focus();
+    return { asked, button, page };
+  }
+
+  it('counts a press on a page already on its way', async () => {
+    const { asked, page } = await scrolledThenOnTheButton([HADES, CELESTE, TUNIC]);
+
+    await userEvent.setup().keyboard('{Enter}');
+    page.open();
+    await screen.findByRole('heading', { name: 'Celeste' });
+
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(card('Celeste'));
+    });
+    expect(asked).toEqual(['1']);
+  });
+
+  it('stays on the button when a page nobody pressed for arrives', async () => {
+    const { button, page } = await scrolledThenOnTheButton([HADES, CELESTE, TUNIC]);
+
+    page.open();
+    await screen.findByRole('heading', { name: 'Celeste' });
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('moves to the first new game when a page on its way takes the button away', async () => {
+    const { page } = await scrolledThenOnTheButton([HADES, CELESTE]);
+
+    page.open();
     await screen.findByRole('heading', { name: 'Celeste' });
 
     await vi.waitFor(() => {
@@ -349,14 +468,14 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
   });
 
   it('leaves the focus alone when scrolling loads pages and it is elsewhere', async () => {
-    const scroll = scrollStub();
+    const view = scrollStub();
     pagedApi([HADES, CELESTE]);
     renderCatalog('/');
     await screen.findByRole('heading', { name: 'Hades' });
     const sort = screen.getByLabelText('Sort by');
 
     sort.focus();
-    scroll();
+    view.toButton();
     await screen.findByRole('heading', { name: 'Celeste' });
 
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
@@ -409,7 +528,7 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
     let next: string | null = '1';
     fakeApi({
       'GET /api/v1/genres': () => json(200, { data: [] }),
-      'GET /api/v1/games': () => json(200, { data: [HADES], nextCursor: next }),
+      'GET /api/v1/games': () => json(200, { data: [HADES, CELESTE], nextCursor: next }),
     });
     const { queries } = renderCatalog('/?sort=title');
     await screen.findByRole('heading', { name: 'Hades' });
@@ -419,7 +538,54 @@ describe('CatalogPage, keyboard focus on "Load more"', () => {
     await act(() => queries.refetchQueries({ queryKey: ['games'] }));
 
     await vi.waitFor(() => {
-      expect(document.activeElement).toBe(card('Hades'));
+      expect(document.activeElement).toBe(card('Celeste'));
+    });
+  });
+
+  it('moves to "Load more" when a refresh puts it back in place of "Try again"', async () => {
+    scrollStub();
+    pagedApi([HADES, CELESTE], () => Promise.resolve(problem(503, 'Down.')));
+    const { queries } = renderCatalog('/');
+    await screen.findByRole('heading', { name: 'Hades' });
+    loadMore().focus();
+    await userEvent.setup().keyboard('{Enter}');
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(tryAgain);
+    });
+
+    await act(() => queries.refetchQueries({ queryKey: ['games'] }));
+
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(loadMore());
+    });
+  });
+
+  it('forgets where a page started once it has arrived', async () => {
+    scrollStub();
+    let afterSecond: string | null = '2';
+    fakeApi({
+      'GET /api/v1/genres': () => json(200, { data: [] }),
+      'GET /api/v1/games': (request) =>
+        new URL(request.url).searchParams.has('cursor')
+          ? json(200, { data: [TUNIC, CUPHEAD], nextCursor: afterSecond })
+          : json(200, { data: [HADES, CELESTE], nextCursor: '1' }),
+    });
+    const { queries } = renderCatalog('/?sort=title');
+    await screen.findByRole('heading', { name: 'Hades' });
+    loadMore().focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(card('Tunic'));
+    });
+    loadMore().focus();
+
+    afterSecond = null;
+    await act(() => queries.refetchQueries({ queryKey: ['games'] }));
+
+    // Nothing new came: the last game, not where the page before this refresh had started.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(card('Cuphead'));
     });
   });
 });

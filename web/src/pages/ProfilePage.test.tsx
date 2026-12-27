@@ -120,7 +120,7 @@ describe('ProfilePage', () => {
         }
         asked.push(cursor);
         await page.wait;
-        return json(200, { data: [celeste], nextCursor: null });
+        return json(200, { data: [celeste], nextCursor: 'page-3' });
       },
     });
     await session.signIn(ANA.email, 'correct horse battery staple');
