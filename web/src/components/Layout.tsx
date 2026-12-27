@@ -1,5 +1,6 @@
 import { ViewTransition } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
+import { useScrollToTop } from '../lib/use-scroll-to-top';
 import { SaveToast } from '../save-indicator/SaveToast';
 import { AccountMenu } from './AccountMenu';
 import { Wordmark } from './LogoMark';
@@ -7,6 +8,7 @@ import { SearchField } from './SearchField';
 
 export function Layout() {
   const { pathname } = useLocation();
+  useScrollToTop();
   return (
     <div className="min-h-screen overflow-x-clip">
       <a
