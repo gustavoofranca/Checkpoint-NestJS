@@ -1,4 +1,4 @@
-import type { PrismaClient } from '../generated/prisma/client';
+import type { LibraryStatus, PrismaClient } from '../generated/prisma/client';
 import { refreshRating } from '../modules/reviews/rating-aggregate';
 import type { CatalogGame, CatalogSnapshot } from '../modules/sync/catalog-game';
 import { baseSlug, upsertGenres, writeGame } from '../modules/sync/catalog-writer';
@@ -118,11 +118,40 @@ export const DEMO_REVIEWS: readonly {
   },
 ];
 
+// The demo accounts' libraries: every status has games, so no tab of a demo profile is empty.
+export const DEMO_LIBRARY: readonly {
+  username: DemoUsername;
+  steamAppId: number;
+  status: LibraryStatus;
+}[] = [
+  { username: 'demo_ana', steamAppId: 1145350, status: 'PLAYING' },
+  { username: 'demo_ana', steamAppId: 2379780, status: 'PLAYING' },
+  { username: 'demo_ana', steamAppId: 413150, status: 'PLAYING' },
+  { username: 'demo_ana', steamAppId: 504230, status: 'COMPLETED' },
+  { username: 'demo_ana', steamAppId: 367520, status: 'COMPLETED' },
+  { username: 'demo_ana', steamAppId: 620, status: 'COMPLETED' },
+  { username: 'demo_ana', steamAppId: 753640, status: 'COMPLETED' },
+  { username: 'demo_ana', steamAppId: 1086940, status: 'BACKLOG' },
+  { username: 'demo_ana', steamAppId: 1245620, status: 'BACKLOG' },
+  { username: 'demo_ana', steamAppId: 1091500, status: 'DROPPED' },
+  { username: 'demo_bruno', steamAppId: 427520, status: 'PLAYING' },
+  { username: 'demo_bruno', steamAppId: 105600, status: 'PLAYING' },
+  { username: 'demo_bruno', steamAppId: 1086940, status: 'COMPLETED' },
+  { username: 'demo_bruno', steamAppId: 1245620, status: 'COMPLETED' },
+  { username: 'demo_bruno', steamAppId: 646570, status: 'COMPLETED' },
+  { username: 'demo_bruno', steamAppId: 1145350, status: 'COMPLETED' },
+  { username: 'demo_bruno', steamAppId: 504230, status: 'BACKLOG' },
+  { username: 'demo_bruno', steamAppId: 753640, status: 'BACKLOG' },
+  { username: 'demo_bruno', steamAppId: 892970, status: 'DROPPED' },
+  { username: 'demo_bruno', steamAppId: 730, status: 'DROPPED' },
+];
+
 export interface SeedReport {
   games: number;
   genres: number;
   demoUsersCreated: number;
   demoReviewsCreated: number;
+  demoLibraryEntriesCreated: number;
 }
 
 // Deterministic within the snapshot: the lowest app id keeps the plain slug, later ones get their
@@ -175,6 +204,7 @@ export async function seedDatabase(
     genres: genreIds.size,
     demoUsersCreated: created.count,
     demoReviewsCreated: await seedDemoReviews(prisma),
+    demoLibraryEntriesCreated: await seedDemoLibrary(prisma),
   };
 }
 
@@ -218,4 +248,32 @@ async function seedDemoReviews(prisma: PrismaClient): Promise<number> {
     }
   }
   return created;
+}
+
+// Adds the demo library entries that do not exist yet, keeping any status changed in the app. An
+// account must match a demo user's email and username, so one that only took a demo username
+// keeps its library as it is.
+async function seedDemoLibrary(prisma: PrismaClient): Promise<number> {
+  const users = await prisma.user.findMany({
+    where: { OR: DEMO_USERS.map(({ email, username }) => ({ email, username })) },
+    select: { id: true, username: true },
+  });
+  const games = await prisma.game.findMany({
+    where: { steamAppId: { in: DEMO_LIBRARY.map((entry) => entry.steamAppId) } },
+    select: { id: true, steamAppId: true },
+  });
+  const gameIds = new Map(games.map((game) => [game.steamAppId, game.id]));
+  const data = users.flatMap((user) =>
+    DEMO_LIBRARY.filter((entry) => entry.username === user.username).map((entry) => {
+      const gameId = gameIds.get(entry.steamAppId);
+      if (gameId === undefined) {
+        throw new Error(
+          `Demo library entry for app ${String(entry.steamAppId)}: game not in the catalog`,
+        );
+      }
+      return { userId: user.id, gameId, status: entry.status };
+    }),
+  );
+  const { count } = await prisma.libraryEntry.createMany({ data, skipDuplicates: true });
+  return count;
 }

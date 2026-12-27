@@ -126,8 +126,8 @@ services:
     healthcheck:
       disable: true
 
-  # Loads the bundled Steam snapshot, the two demo accounts and their reviews, then exits. Safe to
-  # run again. Only on demand, for a local or demo stack:
+  # Loads the bundled Steam snapshot and the two demo accounts with their reviews and libraries,
+  # then exits. Safe to run again. Only on demand, for a local or demo stack:
   #   docker compose -f docker-compose.prod.yml --profile seed run --rm seed
   seed:
     image: checkpoint-api

@@ -72,9 +72,9 @@ docker compose -f docker-compose.prod.yml --profile seed run --rm seed
 ```
 
 The first command builds the images, applies the migrations and starts PostgreSQL, Redis, the
-API, the worker and the web app. The second loads the bundled Steam snapshot, two demo accounts
-and their reviews; it prints `Seeded 211 games and 12 genres; created 2 demo users and 16 demo
-reviews.` and is safe to run again.
+API, the worker and the web app. The second loads the bundled Steam snapshot and two demo
+accounts with their reviews and libraries; it prints `Seeded 211 games and 12 genres; created 2
+demo users, 16 demo reviews and 20 demo library entries.` and is safe to run again.
 
 | URL | What |
 | --- | --- |
