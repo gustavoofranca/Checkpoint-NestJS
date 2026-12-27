@@ -150,6 +150,8 @@ export interface SeedReport {
   games: number;
   genres: number;
   demoUsersCreated: number;
+  // Demo users another account stands in the way of: it holds the username or the email.
+  demoUsersSkipped: number;
   demoReviewsCreated: number;
   demoLibraryEntriesCreated: number;
 }
@@ -198,19 +200,26 @@ export async function seedDatabase(
     })),
     skipDuplicates: true,
   });
+  const demoUsers = await findDemoUsers(prisma);
 
   return {
     games: snapshot.games.length,
     genres: genreIds.size,
     demoUsersCreated: created.count,
-    demoReviewsCreated: await seedDemoReviews(prisma),
-    demoLibraryEntriesCreated: await seedDemoLibrary(prisma),
+    demoUsersSkipped: DEMO_USERS.length - demoUsers.length,
+    demoReviewsCreated: await seedDemoReviews(prisma, demoUsers),
+    demoLibraryEntriesCreated: await seedDemoLibrary(prisma, demoUsers),
   };
+}
+
+interface DemoUser {
+  id: string;
+  username: string;
 }
 
 // The accounts that are demo users: email and username both match. An account that only took one of
 // the two belongs to someone else, so the seed writes nothing under it and skips that demo user.
-function findDemoUsers(prisma: PrismaClient): Promise<{ id: string; username: string }[]> {
+function findDemoUsers(prisma: PrismaClient): Promise<DemoUser[]> {
   return prisma.user.findMany({
     where: { OR: DEMO_USERS.map(({ email, username }) => ({ email, username })) },
     select: { id: true, username: true },
@@ -221,8 +230,7 @@ function findDemoUsers(prisma: PrismaClient): Promise<{ id: string; username: st
 // whatever a demo account changed in the app. Each write locks the game row and recomputes its
 // rating, like a review written through the API. The catalog cache is not cleared: cached pages
 // show the new ratings once they expire (5 to 10 minutes).
-async function seedDemoReviews(prisma: PrismaClient): Promise<number> {
-  const users = await findDemoUsers(prisma);
+async function seedDemoReviews(prisma: PrismaClient, users: readonly DemoUser[]): Promise<number> {
   const userIds = new Map(users.map((user) => [user.username, user.id]));
   let created = 0;
   for (const review of DEMO_REVIEWS) {
@@ -257,8 +265,7 @@ async function seedDemoReviews(prisma: PrismaClient): Promise<number> {
 }
 
 // Adds the demo library entries that do not exist yet, keeping any status changed in the app.
-async function seedDemoLibrary(prisma: PrismaClient): Promise<number> {
-  const users = await findDemoUsers(prisma);
+async function seedDemoLibrary(prisma: PrismaClient, users: readonly DemoUser[]): Promise<number> {
   const games = await prisma.game.findMany({
     where: { steamAppId: { in: DEMO_LIBRARY.map((entry) => entry.steamAppId) } },
     select: { id: true, steamAppId: true },

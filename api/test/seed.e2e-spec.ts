@@ -66,6 +66,7 @@ describe('seedDatabase with the bundled snapshot', () => {
     const second = await seedDatabase(prisma, snapshot, demoPasswordHash);
 
     expect(second.demoUsersCreated).toBe(0);
+    expect(second.demoUsersSkipped).toBe(0);
     expect(second.demoReviewsCreated).toBe(0);
     expect(second.demoLibraryEntriesCreated).toBe(0);
     expect(await rowCounts()).toEqual(afterFirst);
@@ -189,16 +190,6 @@ describe('seedDatabase with the bundled snapshot', () => {
     expect(await library()).toEqual(before);
   });
 
-  it('adds no library to an account that only took a demo username', async () => {
-    const other = await prisma.user.create({
-      data: { email: 'other@example.test', username: 'demo_ana', passwordHash: demoPasswordHash },
-    });
-
-    await seedDatabase(prisma, snapshot, demoPasswordHash);
-
-    expect(await prisma.libraryEntry.count({ where: { userId: other.id } })).toBe(0);
-  });
-
   it.each([
     ['username', { email: 'other@example.test', username: 'demo_ana' }],
     ['email', { email: 'ana@checkpoint.test', username: 'other' }],
@@ -215,6 +206,7 @@ describe('seedDatabase with the bundled snapshot', () => {
       expect(await prisma.libraryEntry.count({ where: { userId: other.id } })).toBe(0);
       expect(report).toMatchObject({
         demoUsersCreated: 1,
+        demoUsersSkipped: 1,
         demoReviewsCreated: DEMO_REVIEWS.filter((review) => review.username === 'demo_bruno')
           .length,
         demoLibraryEntriesCreated: DEMO_LIBRARY.filter((entry) => entry.username === 'demo_bruno')
