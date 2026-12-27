@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -180,5 +180,27 @@ describe('CatalogPage', () => {
 
     expect(screen.queryByRole('heading', { name: 'Hades' })).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // Screen readers announce what changes inside a live region that is already on the page.
+  it('announces a search that finds nothing', async () => {
+    let answer: ((response: Response) => void) | undefined;
+    fakeApi({
+      'GET /api/v1/genres': () => json(200, { data: [] }),
+      'GET /api/v1/games': () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    renderCatalog('/?q=zzzz');
+    const region = screen.getByRole('status');
+    await vi.waitFor(() => {
+      expect(answer).toBeDefined();
+    });
+
+    await act(async () => {
+      answer?.(json(200, { data: [], nextCursor: null }));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    expect(region.textContent).toContain('No save data for “zzzz”');
+    expect(region.isConnected).toBe(true);
   });
 });

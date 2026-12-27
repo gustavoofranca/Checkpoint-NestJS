@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { gamesQuery, genresQuery, type CatalogFilters } from '../api/queries';
 import type { GameSort } from '../api/types';
@@ -138,35 +139,56 @@ function Filters({ filters, onChange }: FiltersProps) {
   );
 }
 
+// Every state of the list is drawn inside this, so the live region stays on the page while what is
+// under it changes: screen readers announce a list that comes up empty.
+function Results({ empty, children }: { empty?: ReactNode; children?: ReactNode }) {
+  return (
+    <>
+      <div role="status">{empty}</div>
+      {children}
+    </>
+  );
+}
+
 function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSearch: () => void }) {
   const games = useInfiniteQuery(gamesQuery(filters));
 
   if (games.isPending) {
     return (
-      <ul className={GRID} aria-busy>
-        {Array.from({ length: 8 }, (_, index) => (
-          <GameCardSkeleton key={index} />
-        ))}
-      </ul>
+      <Results>
+        <ul className={GRID} aria-busy>
+          {Array.from({ length: 8 }, (_, index) => (
+            <GameCardSkeleton key={index} />
+          ))}
+        </ul>
+      </Results>
     );
   }
   // Only a failed first page has nothing to show; a failed refresh or "load more" keeps the pages.
   if (games.isLoadingError) {
-    return <ErrorState error={games.error} onRetry={() => void games.refetch()} />;
+    return (
+      <Results>
+        <ErrorState error={games.error} onRetry={() => void games.refetch()} />
+      </Results>
+    );
   }
 
   const list = games.data.pages.flatMap((page) => page.data);
   if (list.length === 0) {
+    const title =
+      filters.q === '' ? 'No games in this genre yet' : `No save data for “${filters.q}”`;
     return (
-      <EmptyState
-        title={filters.q === '' ? 'No games in this genre yet' : `No save data for “${filters.q}”`}
-      >
-        <Button onClick={onClearSearch}>Show every game</Button>
-      </EmptyState>
+      <Results
+        empty={
+          <EmptyState title={title}>
+            <Button onClick={onClearSearch}>Show every game</Button>
+          </EmptyState>
+        }
+      />
     );
   }
   return (
-    <>
+    <Results>
       <ul className={GRID}>
         {list.map((game) => (
           <GameCard key={game.id} game={game} />
@@ -185,6 +207,6 @@ function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSea
         loading={games.isFetching}
         onLoad={() => void games.fetchNextPage()}
       />
-    </>
+    </Results>
   );
 }
