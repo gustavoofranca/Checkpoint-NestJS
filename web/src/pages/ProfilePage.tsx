@@ -1,5 +1,6 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/api-error';
 import { libraryQuery, profileQuery } from '../api/queries';
@@ -132,6 +133,7 @@ function Library() {
 
 function LibraryList({ status }: { status: LibraryStatus }) {
   const library = useInfiniteQuery(libraryQuery(status));
+  const items = useRef<HTMLUListElement>(null);
   if (library.isPending) {
     return <div aria-busy className="skeleton h-24 rounded-card border border-border" />;
   }
@@ -148,7 +150,7 @@ function LibraryList({ status }: { status: LibraryStatus }) {
   }
   return (
     <>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul ref={items} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {entries.map((entry) => (
           <li key={entry.game.id}>
             <Link
@@ -168,15 +170,12 @@ function LibraryList({ status }: { status: LibraryStatus }) {
           </li>
         ))}
       </ul>
-      {library.isFetchNextPageError && (
-        <div className="mt-4">
-          <ErrorState error={library.error} onRetry={() => void library.fetchNextPage()} />
-        </div>
-      )}
       <LoadMore
-        hasMore={library.hasNextPage && !library.isFetchNextPageError}
-        loading={library.isFetchingNextPage}
-        onLoad={() => void library.fetchNextPage()}
+        list={items}
+        hasMore={library.hasNextPage}
+        loading={library.isFetching}
+        error={library.isFetchNextPageError ? library.error : null}
+        onLoad={() => void library.fetchNextPage({ cancelRefetch: false })}
       />
     </>
   );

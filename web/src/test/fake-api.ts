@@ -21,6 +21,15 @@ export function problem(status: number, detail: string, requestId = 'req-1'): Re
   );
 }
 
+// Holds a response back until the test lets it go, to see what the page does while it waits.
+export function gate() {
+  let open: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { wait, open };
+}
+
 // Replaces fetch with routes keyed by "METHOD /path"; any other request fails the test.
 export function fakeApi(routes: Record<string, Handler>) {
   const calls: string[] = [];

@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent, type ReactNode } from 'react';
+import { useRef, useState, type SyntheticEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../api/api-error';
 import { Button } from '../components/Button';
@@ -80,14 +80,39 @@ function asApiError(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError(0, 'Something went wrong. Try again.');
 }
 
+// One request at a time. The button that waits keeps the focus, so the form can still be submitted:
+// the ref refuses that, even before React has re-rendered.
+function useSubmit() {
+  const sending = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  const send = async (request: () => Promise<void>) => {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await request();
+    } catch (failure) {
+      sending.current = false;
+      setError(asApiError(failure));
+      setPending(false);
+    }
+  };
+
+  return { pending, error, send };
+}
+
 export function SignInPage() {
   const navigate = useNavigate();
   const returnPath = useReturnPath();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const { pending, error, send } = useSubmit();
 
   const emailError = EMAIL.test(email.trim()) ? undefined : 'Enter your email address.';
   const passwordError = password === '' ? 'Enter your password.' : undefined;
@@ -98,15 +123,10 @@ export function SignInPage() {
     if (focusFirstError(event.currentTarget, { email: emailError, password: passwordError })) {
       return;
     }
-    setPending(true);
-    setError(null);
-    try {
+    await send(async () => {
       await session.signIn(email.trim(), password);
       await navigate(returnPath, { replace: true });
-    } catch (failure) {
-      setError(asApiError(failure));
-      setPending(false);
-    }
+    });
   };
 
   return (
@@ -148,7 +168,7 @@ export function SignInPage() {
           error={touched ? passwordError : undefined}
         />
         <FormError error={error} />
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" aria-disabled={pending}>
           {pending ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
@@ -163,8 +183,7 @@ export function SignUpPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const { pending, error, send } = useSubmit();
 
   const errors = {
     email: EMAIL.test(email.trim()) ? undefined : 'Enter a valid email address.',
@@ -186,15 +205,10 @@ export function SignUpPage() {
     if (focusFirstError(event.currentTarget, errors)) {
       return;
     }
-    setPending(true);
-    setError(null);
-    try {
+    await send(async () => {
       await session.signUp(email.trim(), username, password);
       await navigate(returnPath, { replace: true });
-    } catch (failure) {
-      setError(asApiError(failure));
-      setPending(false);
-    }
+    });
   };
 
   return (
@@ -248,7 +262,7 @@ export function SignUpPage() {
           error={touched ? (errors.password ?? serverError('password')) : undefined}
         />
         <FormError error={error} />
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" aria-disabled={pending}>
           {pending ? 'Creating account…' : 'Create account'}
         </Button>
       </form>

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { gamesQuery, genresQuery, type CatalogFilters } from '../api/queries';
 import type { GameSort } from '../api/types';
@@ -9,6 +9,7 @@ import { ErrorState } from '../components/ErrorState';
 import { FeaturedRow } from '../components/FeaturedRow';
 import { GameCard, GameCardSkeleton } from '../components/GameCard';
 import { LoadMore } from '../components/LoadMore';
+import { focusItem, handOnFocus } from '../lib/focus';
 import { useDocumentTitle } from '../lib/use-document-title';
 
 const SORTS: readonly { value: GameSort; label: string }[] = [
@@ -39,6 +40,7 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   useDocumentTitle(filters.q === '' ? null : `“${filters.q}”`);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   // Filters live in the URL; changing one replaces the history entry instead of adding one.
   const update = (name: 'genre' | 'sort', value: string) => {
@@ -58,11 +60,14 @@ export function CatalogPage() {
 
   return (
     <>
-      <h1 className="sr-only">Game catalog</h1>
+      <h1 ref={heading} tabIndex={-1} className="sr-only">
+        Game catalog
+      </h1>
       {filters.q === '' && filters.genre === '' && <FeaturedRow />}
       <Filters filters={filters} onChange={update} />
       <Games
         filters={filters}
+        heading={heading}
         onClearSearch={() => {
           setParams(new URLSearchParams());
         }}
@@ -150,8 +155,43 @@ function Results({ empty, children }: { empty?: ReactNode; children?: ReactNode 
   );
 }
 
-function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSearch: () => void }) {
+interface GamesProps {
+  filters: CatalogFilters;
+  // The page's heading, where the focus waits for results that are still on their way.
+  heading: RefObject<HTMLHeadingElement | null>;
+  onClearSearch: () => void;
+}
+
+function Games({ filters, heading, onClearSearch }: GamesProps) {
   const games = useInfiniteQuery(gamesQuery(filters));
+  const grid = useRef<HTMLUListElement>(null);
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  const awaited = useRef(false);
+
+  // The results "Show every game" was waiting for are in. Not if the visitor has moved on.
+  useLayoutEffect(() => {
+    if (!awaited.current || games.isPending) {
+      return;
+    }
+    awaited.current = false;
+    if (document.activeElement !== heading.current) {
+      return;
+    }
+    if (tryAgain.current !== null) {
+      tryAgain.current.focus();
+    } else {
+      focusItem(grid.current, 0);
+    }
+  });
+
+  // "Show every game" leaves as soon as it works. Its focus goes to the first result, or to the
+  // heading until there is one.
+  const toResults = () => {
+    if (!focusItem(grid.current, 0)) {
+      awaited.current = true;
+      heading.current?.focus();
+    }
+  };
 
   if (games.isPending) {
     return (
@@ -168,7 +208,7 @@ function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSea
   if (games.isLoadingError) {
     return (
       <Results>
-        <ErrorState error={games.error} onRetry={() => void games.refetch()} />
+        <ErrorState error={games.error} onRetry={() => void games.refetch()} retryRef={tryAgain} />
       </Results>
     );
   }
@@ -181,7 +221,9 @@ function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSea
       <Results
         empty={
           <EmptyState title={title}>
-            <Button onClick={onClearSearch}>Show every game</Button>
+            <Button ref={(element) => handOnFocus(element, toResults)} onClick={onClearSearch}>
+              Show every game
+            </Button>
           </EmptyState>
         }
       />
@@ -189,23 +231,20 @@ function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSea
   }
   return (
     <Results>
-      <ul className={GRID}>
+      <ul ref={grid} className={GRID}>
         {list.map((game) => (
           <GameCard key={game.id} game={game} />
         ))}
       </ul>
-      {games.isFetchNextPageError && (
-        <div className="mt-6">
-          <ErrorState error={games.error} onRetry={() => void games.fetchNextPage()} />
-        </div>
-      )}
-      {/* Waits for any fetch of the list, not only of a next page: asking for one while the cached
-          pages are being refreshed would cancel the refresh and keep the old ones. */}
+      {/* Waits for any fetch of the list, not only of a next page: a page asked for while the
+          cached ones are being refreshed would only join the refresh. */}
       <LoadMore
         automatic
-        hasMore={games.hasNextPage && !games.isFetchNextPageError}
+        list={grid}
+        hasMore={games.hasNextPage}
         loading={games.isFetching}
-        onLoad={() => void games.fetchNextPage()}
+        error={games.isFetchNextPageError ? games.error : null}
+        onLoad={() => void games.fetchNextPage({ cancelRefetch: false })}
       />
     </Results>
   );

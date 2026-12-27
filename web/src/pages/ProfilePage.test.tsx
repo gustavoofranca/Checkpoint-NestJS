@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { libraryQuery, profileQuery } from '../api/queries';
 import type { LibraryEntry, Profile } from '../api/types';
 import { session } from '../session/session-store';
-import { fakeApi, json, problem } from '../test/fake-api';
+import { fakeApi, gate, json, problem } from '../test/fake-api';
 import { failedRefetch } from '../test/refetch';
 import { ProfilePage } from './ProfilePage';
 
@@ -35,6 +36,20 @@ const ENTRY: LibraryEntry = {
   updatedAt: '2026-10-02T00:00:00.000Z',
 };
 
+function renderProfile(
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  const router = createMemoryRouter([{ path: '/u/:username', element: <ProfilePage /> }], {
+    initialEntries: ['/u/demo_ana'],
+  });
+  render(
+    <QueryClientProvider client={queries}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return queries;
+}
+
 describe('ProfilePage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -53,15 +68,7 @@ describe('ProfilePage', () => {
     };
     fakeApi(routes);
     await session.signIn(ANA.email, 'correct horse battery staple');
-    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = createMemoryRouter([{ path: '/u/:username', element: <ProfilePage /> }], {
-      initialEntries: ['/u/demo_ana'],
-    });
-    render(
-      <QueryClientProvider client={queries}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    const queries = renderProfile();
     await screen.findByRole('link', { name: 'Hades' });
 
     routes[route] = () => problem(503, 'Down.');
@@ -70,5 +77,51 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('heading', { name: ANA.username })).not.toBeNull();
     expect(screen.queryByRole('link', { name: 'Hades' })).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the focus while the library loads more, then moves it to the first new game', async () => {
+    const page = gate();
+    const celeste = {
+      ...ENTRY,
+      game: { ...ENTRY.game, id: '2', slug: 'celeste', title: 'Celeste' },
+    };
+    const asked: string[] = [];
+    fakeApi({
+      'POST /api/v1/auth/login': () =>
+        json(200, { accessToken: 'a', tokenType: 'Bearer', expiresIn: 900 }),
+      'GET /api/v1/auth/me': () => json(200, ANA),
+      'GET /api/v1/users/demo_ana': () => json(200, PROFILE),
+      'GET /api/v1/me/library': async (request) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        if (cursor === null) {
+          return json(200, { data: [ENTRY], nextCursor: 'page-2' });
+        }
+        asked.push(cursor);
+        await page.wait;
+        return json(200, { data: [celeste], nextCursor: null });
+      },
+    });
+    await session.signIn(ANA.email, 'correct horse battery staple');
+    renderProfile();
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: 'Load more' });
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+    button.focus();
+    await screen.findByRole('button', { name: 'Loading…' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(button);
+    await user.keyboard('{Enter}');
+    page.open();
+
+    const added = await screen.findByRole('link', { name: 'Celeste' });
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(added);
+    });
+    expect(asked).toEqual(['page-2']);
   });
 });
