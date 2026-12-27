@@ -19,8 +19,9 @@ export class SyncProcessor extends WorkerHost implements BeforeApplicationShutdo
     super();
   }
 
-  // Lets the job in progress finish while the database and Redis are still open. BullMQ's own module
-  // closes the worker too, but it is global, so Nest runs its shutdown hook after theirs.
+  // Lets the job in progress finish while the database and Redis are still open. BullMQ closes the
+  // worker too, in an onApplicationShutdown hook, but its module is global, so Nest runs that hook
+  // after the ones that disconnect the database (PrismaService) and Redis (RedisModule).
   async beforeApplicationShutdown(): Promise<void> {
     await this.worker.close();
   }
