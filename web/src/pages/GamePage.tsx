@@ -25,7 +25,8 @@ export function GamePage() {
     return <GameSkeleton />;
   }
   if (game.isError) {
-    if (game.error instanceof ApiError && game.error.isNotFound) {
+    // 400 is the API refusing the slug itself (a capital letter, say): no game is at that address.
+    if (game.error instanceof ApiError && (game.error.isNotFound || game.error.status === 400)) {
       return <NotFoundPage />;
     }
     return <ErrorState error={game.error} onRetry={() => void game.refetch()} />;

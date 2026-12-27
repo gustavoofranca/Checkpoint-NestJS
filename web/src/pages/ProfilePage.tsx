@@ -24,7 +24,11 @@ export function ProfilePage() {
     return <div aria-busy className="skeleton h-40 rounded-card border border-border" />;
   }
   if (profile.isError) {
-    if (profile.error instanceof ApiError && profile.error.isNotFound) {
+    // 400 is the API refusing the username itself (a capital letter, say): nobody can have it.
+    if (
+      profile.error instanceof ApiError &&
+      (profile.error.isNotFound || profile.error.status === 400)
+    ) {
       return <NotFoundPage />;
     }
     return <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />;
