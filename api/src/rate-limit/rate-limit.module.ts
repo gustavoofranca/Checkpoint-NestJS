@@ -8,7 +8,7 @@ import { AppThrottlerGuard } from './app-throttler.guard';
 import { accountOf, authRateLimitOf } from './auth-rate-limit.decorator';
 import { RedisThrottlerStorage } from './redis-throttler.storage';
 
-// Limits per docs/SECURITY.md section 4 (docs/adr/0008):
+// Limits per docs/SECURITY.md section 4 (docs/adr/0008). Each counter belongs to one route handler:
 // - default: every route, per client IP.
 // - auth-ip: credential routes (@AuthRateLimit), per client IP.
 // - auth-account: login and register, per email in the body, so spreading guesses over many IPs

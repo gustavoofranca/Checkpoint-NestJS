@@ -30,7 +30,7 @@ apply to it are listed under "Open" at the end.
 | Password length 12 to 128, no composition rules | `register.dto.ts` (`@Length(12, 128)`) | `auth.e2e-spec.ts` registration validation cases |
 | Never log, return or store a password | Hash only in `users.service.ts`; response DTOs; log redaction | "keeps passwords, tokens and cookies out of the logs of a whole session" (`logging.e2e-spec.ts`); the response leak guard |
 | Dummy hash for unknown accounts | `AuthService.login` verifies against `dummyHash` when the email is unknown | "runs one password verification for an unknown email too" |
-| Same message for unknown email and wrong password, and for a taken email or username | `INVALID_CREDENTIALS`, `REGISTRATION_CONFLICT` | "answers an unknown email and a wrong password identically", "answers the same 409 for a taken email and a taken username" |
+| Same message for unknown email and wrong password, and for a taken email or username (the 409 itself is an accepted risk, below) | `INVALID_CREDENTIALS`, `REGISTRATION_CONFLICT` | "answers an unknown email and a wrong password identically", "answers the same 409 for a taken email and a taken username" |
 | JWT: algorithm pinned, `exp`, `iss`, `aud` checked, `alg: none` rejected | `auth.module.ts` (`algorithms: ['HS256']`), `access-token.service.ts` | "rejects with 401 a token that": is not a JWT, uses `alg: none`, uses another algorithm, has expired, has another issuer or audience, claims an unknown role, has no subject |
 | Secret from the environment, at least 32 bytes, no default | `api/src/config/env.schema.ts` | `app-config.spec.ts`: missing and short `JWT_SECRET` are rejected without echoing the value |
 | Refresh tokens hashed, rotated, reuse revokes the family | `refresh-token.service.ts` (`docs/adr/0004`) | "revokes the whole family when a rotated token is reused", "lets only one of two concurrent refreshes with the same token succeed" |
@@ -53,7 +53,7 @@ apply to it are listed under "Open" at the end.
 
 | Rule | Enforced by | Proved by |
 |---|---|---|
-| Global rate limit in Redis, keyed by IP; stricter on login, register, refresh by IP and account | `api/src/rate-limit` (`docs/adr/0008`) | `rate-limit.e2e-spec.ts`: 6th login per account, 31st credential request per IP, 301st request a minute |
+| Global rate limit in Redis, keyed by IP and route; stricter on login, register and refresh by IP, and on login and register also by account | `api/src/rate-limit` (`docs/adr/0008`) | `rate-limit.e2e-spec.ts`: 6th login per account, 31st credential request per IP, 301st request a minute |
 | `limit` capped at 50; every list paginated | `pagination-query.dto.ts`; cursor pagination in every list service | `limit=51` answers 400 (`games.e2e-spec.ts`) |
 | JSON body limit 100 kb | `configure-app.ts` | "rejects a JSON body over 100 kb with Problem Details" |
 | Request timeout on the server | `configure-app.ts`: headers within 10 s, the whole request within 30 s (added in P8) | "bounds how long a client may take to send its headers and its request" |
@@ -148,6 +148,16 @@ Security rows map to the sections above. The others:
   `.ts` import extensions. The extension is now pinned in `schema.prisma`.
 - `.env.example`, exact versions and action pins were checked by eye only; they are tested now.
 - CI had no dependency audit, secret scan, image check or static analysis.
+
+## Accepted risks
+
+- **Registration reveals whether an email has an account** (recorded 2026-12-26, `docs/SPEC.md`).
+  `POST /auth/register` answers 409 when the email or the username is taken
+  (`api/src/modules/users/users.service.ts`). The message does not say which, but usernames are
+  public (`GET /users/:username`), so a 409 for a free username means the email is registered. A
+  probe with an unregistered email creates an account for it, since addresses are not verified. The
+  credential limits slow bulk probing (30 registrations per 15 minutes per IP) and do not prevent
+  it. Closing it needs email verification, and email sending is a non-goal.
 
 ## Open
 

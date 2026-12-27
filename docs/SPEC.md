@@ -88,6 +88,10 @@ An invalid cursor returns 400. No offset pagination and no total counts.
 
 Login and register failures must not reveal whether an email is registered.
 
+Accepted risk: registration does not fully meet this. A taken email or username answers 409 with
+one message, but usernames are public (`GET /users/:username`), so a 409 for a free username means
+the email is registered. Closing it needs email verification, and email sending is a non-goal.
+
 ### Catalog
 
 | Method | Path | Auth | Notes |

@@ -18,10 +18,15 @@ and the behaviour when Redis is unavailable has to be chosen.
 
   | Name | Applies to | Key | Limit |
   |---|---|---|---|
-  | `default` | every route | client IP | 300 per minute |
-  | `auth-ip` | login, register, refresh | client IP | 30 per 15 minutes, then blocked 15 minutes |
-  | `auth-account` | login, register | email in the body, normalized | 5 per 15 minutes, then blocked 15 minutes |
+  | `default` | every route | client IP and route | 300 per minute |
+  | `auth-ip` | login, register, refresh | client IP and route | 30 per 15 minutes, then blocked 15 minutes |
+  | `auth-account` | login, register | email in the body (normalized) and route | 5 per 15 minutes, then blocked 15 minutes |
 
+- Every counter belongs to one route: `@nestjs/throttler` builds its key from the controller, the
+  handler, the limiter and the IP or email. Login and register therefore have separate budgets, and
+  300 per minute is what one client gets on each route, not in total. A route is a handler, so
+  `/games/:slug` is one counter whatever the slug.
+- Every request counts, successful ones included: the guard counts before the handler runs.
 - Credential routes opt in with `@AuthRateLimit()`. The per-account limiter means spreading
   guesses for one account over many IPs does not help.
 - A blocked request gets 429 Problem Details and the standard `Retry-After` header in seconds.
@@ -38,11 +43,12 @@ and the behaviour when Redis is unavailable has to be chosen.
 
 - During a Redis outage nobody can sign in, register or refresh; reads and existing access tokens
   keep working until they expire. `/health/ready` reports Redis down at the same time.
-- An attacker can lock a specific account out of login for 15 minutes by failing five times.
-  Accepted for this project; a larger service would add a CAPTCHA or e-mail unlock instead of a
-  plain block.
-- Users behind one NAT share the IP limits; 30 credential requests per 15 minutes leaves room for
-  a household or an office.
+- An attacker can lock a specific account out of login for 15 minutes with five login requests
+  for its email. Accepted for this project; a larger service would add a CAPTCHA or e-mail unlock
+  instead of a plain block. The owner's successful logins count too: the sixth in 15 minutes is
+  blocked.
+- Users behind one NAT share the IP limits; 30 requests per credential route per 15 minutes leaves
+  room for a household or an office.
 - Tests run against Redis database 1, emptied before every e2e test.
 
 ## Alternatives considered
