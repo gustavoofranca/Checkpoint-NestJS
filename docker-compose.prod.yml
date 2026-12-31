@@ -122,6 +122,9 @@ services:
   worker:
     <<: *app
     command: ['node', 'dist/worker.js']
+    # On stop, the worker finishes the sync in progress. A full one takes about 7 minutes; Docker
+    # kills it after 10 s by default. With no sync running, it stops at once.
+    stop_grace_period: 10m
     # No HTTP server in the worker: the image's health check does not apply.
     healthcheck:
       disable: true

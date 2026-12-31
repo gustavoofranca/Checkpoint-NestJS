@@ -137,15 +137,13 @@ Updated by the agent at the end of every phase. Newest entry first.
   - A manual sync still waiting in the queue when the worker starts is marked interrupted and
     then skipped
   - If closing a run fails, it stays `RUNNING` and blocks new syncs until the worker restarts
-  - `docker-compose.prod.yml` sets no `stop_grace_period` for the worker: a deploy during a sync
-    (a full one takes about 7 minutes) kills it after Docker's default 10 s
   - The curated list schema accepts an empty list, and such a run ends `SUCCEEDED` with 0 games
   - No test covers the id tie-breaker of the review, library and sync run lists
   - Web: not run against the real API or the nginx container; no Firefox, Safari, touch device,
     screen reader, axe or Lighthouse. Not seen in a browser at all: the header above a transition
     and the letter typed while a search opens the catalog
   - Web: `/` focuses the search and cannot be turned off or remapped (WCAG 2.1.4, level A).
-    `docs/DESIGN.md` asks for the shortcut, so this is the owner's decision
+    The owner chose to keep it (2026-12-31)
   - Web: without Web Locks, two tabs refreshing at once still end the session, and a refresh in
     flight can bring a signed-out tab back until its next refresh
   - Web: login, refresh and logout have no timeout of their own, so one that hangs holds up the
