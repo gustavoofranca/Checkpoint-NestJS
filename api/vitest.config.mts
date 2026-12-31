@@ -18,9 +18,30 @@ if (process.env.REDIS_URL !== undefined) {
   process.env.REDIS_URL = toTestRedisUrl(process.env.REDIS_URL);
 }
 
+// For each class used as a type in a decorated signature, Oxc emits
+// `typeof X === "undefined" ? Object : X`. Coverage counts it as a branch, although it is in no
+// source file and its first arm cannot run. The hint keeps the branch threshold about our code.
+const ignoreDecoratorMetadataBranches = {
+  name: 'ignore-decorator-metadata-branches',
+  enforce: 'post' as const,
+  transform(code: string, id: string) {
+    if (!id.includes('/src/') || !code.includes('_decorateMetadata(')) {
+      return null;
+    }
+    return {
+      code: code.replace(
+        /typeof ([\w$.]+) === "undefined" \? Object : \1(?![\w$.])/g,
+        '/* v8 ignore next */ $&',
+      ),
+      map: null,
+    };
+  },
+};
+
 // Nest resolves constructor dependencies from decorator metadata. Vitest transforms TypeScript
 // with Oxc, which emits it because tsconfig.json sets emitDecoratorMetadata (docs/adr/0001).
 export default defineConfig({
+  plugins: [ignoreDecoratorMetadataBranches],
   test: {
     projects: [
       {

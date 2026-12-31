@@ -20,9 +20,9 @@ Use Vitest's default transform. Do not install `unplugin-swc` or `@swc/core`.
 `api/test/di-toolchain.spec.ts` is the guard: it asserts that a constructor dependency is
 injected. It was checked in both directions:
 
-| Run | Result |
-|---|---|
-| Project config | passes |
+| Run                                                         | Result                                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------ |
+| Project config                                              | passes                                                 |
 | Same test with `oxc.decorator.emitDecoratorMetadata: false` | fails: `expected undefined to be an instance of Clock` |
 
 ## Consequences
@@ -30,6 +30,8 @@ injected. It was checked in both directions:
 - Two fewer dev dependencies, one of them a native binary with a postinstall script
 - The test toolchain now depends on `emitDecoratorMetadata` staying on in `tsconfig.json`.
   If it is removed, or a future Vitest changes its transform, the guard test fails first.
+- From Vite 8.4 the emitted metadata carries a `typeof X === "undefined"` check that coverage
+  counts as a branch. `api/vitest.config.mts` marks it as ignored
 
 ## Alternatives considered
 
