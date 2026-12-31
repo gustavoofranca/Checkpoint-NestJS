@@ -18,9 +18,16 @@ runCli(async () => {
     const report = await seedDatabase(prisma, snapshot, demoPasswordHash);
     print(
       `Seeded ${String(report.games)} games and ${String(report.genres)} genres; ` +
-        `created ${String(report.demoUsersCreated)} demo users and ` +
-        `${String(report.demoReviewsCreated)} demo reviews.`,
+        `created ${String(report.demoUsersCreated)} demo users, ` +
+        `${String(report.demoReviewsCreated)} demo reviews and ` +
+        `${String(report.demoLibraryEntriesCreated)} demo library entries.`,
     );
+    if (report.demoUsersSkipped > 0) {
+      print(
+        `Skipped ${String(report.demoUsersSkipped)} demo user(s): ` +
+          'a different account already holds that username or email.',
+      );
+    }
   } finally {
     await prisma.$disconnect();
   }

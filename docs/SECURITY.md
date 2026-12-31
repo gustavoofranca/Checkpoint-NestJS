@@ -57,8 +57,9 @@ token of another user (the other user's data is unchanged). Keep the matrix as a
 
 ## 4. Resource consumption (API4, API6)
 
-- Global rate limit backed by Redis, keyed by IP. Stricter limits on `/auth/login`,
-  `/auth/register` and `/auth/refresh`, keyed by IP and by account identifier.
+- Global rate limit backed by Redis, keyed by IP and route. Stricter limits on `/auth/login`,
+  `/auth/register` and `/auth/refresh`, keyed by IP and route, and on login and register also by
+  account identifier and route (a refresh request carries no account identifier).
 - `limit` is capped at 50 on every list endpoint. Every list endpoint is paginated. No
   endpoint returns an unbounded collection.
 - JSON body limit of 100 kb. Request timeout on the server. Timeout and size cap on outbound

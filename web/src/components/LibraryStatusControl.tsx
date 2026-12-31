@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { libraryEntryQuery, useSetLibraryStatus } from '../api/queries';
 import { LIBRARY_STATUSES, type GameDetail } from '../api/types';
 import { ErrorState } from './ErrorState';
@@ -6,21 +7,18 @@ import { STATUS } from './library-status';
 
 export function LibraryStatusControl({ game }: { game: GameDetail }) {
   const entry = useQuery(libraryEntryQuery(game.id));
-  const setStatus = useSetLibraryStatus({
-    id: game.id,
-    slug: game.slug,
-    title: game.title,
-    headerImageUrl: game.headerImageUrl,
-  });
+  const setStatus = useSetLibraryStatus(game.id);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  if (entry.isError) {
+  if (entry.isLoadingError) {
     return <ErrorState error={entry.error} onRetry={() => void entry.refetch()} />;
   }
-  const current = entry.data?.status ?? null;
+  // A change still on its way shows at once; otherwise what the API last answered.
+  const current = setStatus.isPending ? setStatus.variables : (entry.data?.status ?? null);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between">
-        <h2 id="library-status" className="text-sm font-medium">
+        <h2 ref={heading} id="library-status" tabIndex={-1} className="text-sm font-medium">
           In your library
         </h2>
         {current !== null && (
@@ -28,6 +26,8 @@ export function LibraryStatusControl({ game }: { game: GameDetail }) {
             type="button"
             className="text-xs text-muted hover:text-text"
             onClick={() => {
+              // This button goes away with the status: leave the keyboard next to where it was.
+              heading.current?.focus();
               setStatus.mutate(null);
             }}
           >

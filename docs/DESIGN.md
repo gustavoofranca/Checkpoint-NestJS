@@ -45,6 +45,7 @@ the only theme. Grey is the rule and colour the exception.
 | Surface | `#131318` | Cards, panels |
 | Surface raised | `#1b1b22` | Hover, menus, inputs |
 | Border | `#26262f` | 1 px borders |
+| Control border | `#616170` | Edge of inputs, selects and empty rating segments; 3.0:1 on surface, 3.2:1 on the background |
 | Text | `#ededf2` | 16.8:1 on the background |
 | Text muted | `#9a9aab` | 7.1:1 on the background, 6.2:1 on raised |
 | Accent ("volt") | `#c8f031`, hover `#d6f75e`, tint at 12% | Primary actions, focus, ratings, the mark. Text on it is the background colour (14.9:1); white would be 1.3:1 |
@@ -115,6 +116,11 @@ Also: a 404 page and an error boundary with a retry action.
 - Empty states say what is empty and offer the next action
 - Errors show a human message and the request id from the Problem Details response
 - Optimistic update for the library status, rolled back on failure
+- A button that waits for its own request keeps the keyboard focus and ignores a second activation
+  (the review form moves the focus to its heading before disabling its buttons)
+- "Load more" moves the focus to the first new item, unless the person has gone elsewhere; pressed
+  during a refresh of the list, it waits for it. A profile with more reviews than it lists says it
+  shows the latest ones
 - Fully usable by keyboard, visible focus ring, WCAG AA contrast, labelled inputs, `alt` text
 - Works from 360 px wide. Grid goes 1, 2, 3, 4 columns.
 - Images lazy-loaded with explicit dimensions

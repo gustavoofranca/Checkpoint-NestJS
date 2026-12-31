@@ -69,6 +69,15 @@ export class SyncRunsService {
     return run?.status === SyncStatus.RUNNING;
   }
 
+  // The counts so far, so GET /admin/sync/runs shows a run moving. Only a RUNNING run takes them: a
+  // write that arrives after the run has ended matches no row and changes nothing.
+  async progress(runId: string, counts: SyncCounts): Promise<void> {
+    await this.prisma.syncRun.updateMany({
+      where: { id: runId, status: SyncStatus.RUNNING },
+      data: { gamesProcessed: counts.gamesProcessed, gamesFailed: counts.gamesFailed },
+    });
+  }
+
   async succeed(id: string, counts: SyncCounts): Promise<void> {
     await this.finish(id, SyncStatus.SUCCEEDED, counts, null);
   }

@@ -20,7 +20,7 @@ export function TextField({ label, error, hint, id, ...props }: TextFieldProps) 
         id={inputId}
         aria-invalid={error !== undefined}
         aria-describedby={message === undefined ? undefined : messageId}
-        className="h-10 rounded-control border border-border bg-bg px-3 text-sm text-text transition-colors duration-150 ease-out placeholder:text-muted hover:border-muted aria-invalid:border-danger"
+        className="h-10 rounded-control border border-control bg-bg px-3 text-sm text-text transition-colors duration-150 ease-out placeholder:text-muted hover:border-muted aria-invalid:border-danger"
         {...props}
       />
       {message !== undefined && (

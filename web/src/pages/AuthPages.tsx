@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent, type ReactNode } from 'react';
+import { useRef, useState, type SyntheticEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../api/api-error';
 import { Button } from '../components/Button';
@@ -59,8 +59,51 @@ function FormError({ error }: { error: ApiError | null }) {
   );
 }
 
+// A submit refused on the spot changes nothing a screen reader reads out: put the focus on the first
+// field at fault, which is then read with its error. Fields are found by their `name`.
+function focusFirstError(
+  form: HTMLFormElement,
+  errors: Record<string, string | undefined>,
+): boolean {
+  const name = Object.keys(errors).find((field) => errors[field] !== undefined);
+  if (name === undefined) {
+    return false;
+  }
+  const field = form.elements.namedItem(name);
+  if (field instanceof HTMLElement) {
+    field.focus();
+  }
+  return true;
+}
+
 function asApiError(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError(0, 'Something went wrong. Try again.');
+}
+
+// One request at a time. The button that waits keeps the focus, so the form can still be submitted:
+// the ref refuses that, even before React has re-rendered.
+function useSubmit() {
+  const sending = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  const send = async (request: () => Promise<void>) => {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await request();
+    } catch (failure) {
+      sending.current = false;
+      setError(asApiError(failure));
+      setPending(false);
+    }
+  };
+
+  return { pending, error, send };
 }
 
 export function SignInPage() {
@@ -69,27 +112,21 @@ export function SignInPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const { pending, error, send } = useSubmit();
 
   const emailError = EMAIL.test(email.trim()) ? undefined : 'Enter your email address.';
   const passwordError = password === '' ? 'Enter your password.' : undefined;
 
-  const submit = async (event: SyntheticEvent) => {
+  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTouched(true);
-    if (emailError !== undefined || passwordError !== undefined) {
+    if (focusFirstError(event.currentTarget, { email: emailError, password: passwordError })) {
       return;
     }
-    setPending(true);
-    setError(null);
-    try {
+    await send(async () => {
       await session.signIn(email.trim(), password);
       await navigate(returnPath, { replace: true });
-    } catch (failure) {
-      setError(asApiError(failure));
-      setPending(false);
-    }
+    });
   };
 
   return (
@@ -110,6 +147,7 @@ export function SignInPage() {
       <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
         <TextField
           label="Email"
+          name="email"
           type="email"
           autoComplete="email"
           value={email}
@@ -120,6 +158,7 @@ export function SignInPage() {
         />
         <TextField
           label="Password"
+          name="password"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -129,7 +168,7 @@ export function SignInPage() {
           error={touched ? passwordError : undefined}
         />
         <FormError error={error} />
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" aria-disabled={pending}>
           {pending ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
@@ -144,8 +183,7 @@ export function SignUpPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const { pending, error, send } = useSubmit();
 
   const errors = {
     email: EMAIL.test(email.trim()) ? undefined : 'Enter a valid email address.',
@@ -161,21 +199,16 @@ export function SignUpPage() {
   const serverError = (field: string) =>
     error?.fieldErrors.find((fieldError) => fieldError.field === field)?.message;
 
-  const submit = async (event: SyntheticEvent) => {
+  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTouched(true);
-    if (Object.values(errors).some((message) => message !== undefined)) {
+    if (focusFirstError(event.currentTarget, errors)) {
       return;
     }
-    setPending(true);
-    setError(null);
-    try {
+    await send(async () => {
       await session.signUp(email.trim(), username, password);
       await navigate(returnPath, { replace: true });
-    } catch (failure) {
-      setError(asApiError(failure));
-      setPending(false);
-    }
+    });
   };
 
   return (
@@ -196,6 +229,7 @@ export function SignUpPage() {
       <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-4">
         <TextField
           label="Email"
+          name="email"
           type="email"
           autoComplete="email"
           value={email}
@@ -206,6 +240,7 @@ export function SignUpPage() {
         />
         <TextField
           label="Username"
+          name="username"
           autoComplete="username"
           value={username}
           onChange={(event) => {
@@ -216,6 +251,7 @@ export function SignUpPage() {
         />
         <TextField
           label="Password"
+          name="password"
           type="password"
           autoComplete="new-password"
           value={password}
@@ -226,7 +262,7 @@ export function SignUpPage() {
           error={touched ? (errors.password ?? serverError('password')) : undefined}
         />
         <FormError error={error} />
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" aria-disabled={pending}>
           {pending ? 'Creating account…' : 'Create account'}
         </Button>
       </form>

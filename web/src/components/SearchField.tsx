@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 const DEBOUNCE_MS = 300;
@@ -33,18 +33,32 @@ export function SearchField() {
   }, []);
   // When the URL changes from elsewhere (a link, the back button), the field follows it. Adjusting
   // state while rendering, instead of in an effect, avoids a second render with the stale value.
-  const [synced, setSynced] = useState(current);
-  if (synced !== current) {
-    setSynced(current);
-    setValue(current);
+  // A new page counts even when neither address has a search: following it drops a search still
+  // waiting to be sent, which would otherwise pull the visitor back to the catalog.
+  const [synced, setSynced] = useState({ current, pathname: location.pathname });
+  if (synced.current !== current || synced.pathname !== location.pathname) {
+    setSynced({ current, pathname: location.pathname });
+    // The address can be the field's own search, sent trimmed: copying that back would delete
+    // the space the visitor has just typed.
+    if (current !== value.trim()) {
+      setValue(current);
+    }
   }
 
-  useEffect(() => {
+  // A layout effect, so that leaving the page cancels the timer as the new one is committed. A
+  // page change is a view transition (Layout), and React keeps passive cleanups until it has
+  // finished animating, which is after the timer has fired.
+  useLayoutEffect(() => {
     const query = value.trim();
     if (query === current) {
       return;
     }
+    const typedOn = window.location.pathname + window.location.search;
     const timer = setTimeout(() => {
+      // The browser's address moves before the new page is committed: the visitor has left.
+      if (window.location.pathname + window.location.search !== typedOn) {
+        return;
+      }
       const next = new URLSearchParams(location.pathname === '/' ? params : undefined);
       if (query === '') {
         next.delete('q');
@@ -52,7 +66,12 @@ export function SearchField() {
         next.set('q', query);
       }
       const search = next.toString();
-      void navigate(search === '' ? '/' : `/?${search}`, { replace: location.pathname === '/' });
+      void navigate(search === '' ? '/' : `/?${search}`, {
+        replace: location.pathname === '/',
+        // The visitor may still be typing. flushSync commits the page at once, with no view
+        // transition: while one is being captured, what is typed is lost.
+        flushSync: true,
+      });
     }, DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
@@ -88,7 +107,7 @@ export function SearchField() {
         maxLength={64}
         autoComplete="off"
         aria-keyshortcuts="/"
-        className="h-9 w-full rounded-control border border-border bg-surface pr-9 pl-9 text-sm text-text transition-colors duration-150 ease-out placeholder:text-muted hover:border-muted"
+        className="h-9 w-full rounded-control border border-control bg-surface pr-9 pl-9 text-sm text-text transition-colors duration-150 ease-out placeholder:text-muted hover:border-muted"
       />
       <kbd
         aria-hidden

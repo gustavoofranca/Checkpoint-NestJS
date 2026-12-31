@@ -14,6 +14,171 @@ Updated by the agent at the end of every phase. Newest entry first.
 
 ---
 
+### Demo libraries, sync progress and keyboard focus — 2026-12-27
+- Status: done; the open items are listed below
+- Built:
+  - The seed gives both demo users a library of 10 games each, with every status; a re-run keeps
+    a status changed in the app
+  - A running sync writes its counts after each game, so `GET /admin/sync/runs` shows it moving
+  - Fix: demo reviews were written under a real account that held a demo username
+  - Web: "Load more", "Show every game" and the sign-in and sign-up buttons keep the keyboard
+    focus; a second activation sends nothing
+  - Web: a profile says when it lists only the latest reviews
+  - Web: "Load more" pressed while the list is refreshing asks for the page once the refresh ends
+  - The seed says when it skips a demo user
+  - `docs/DEPLOY.md`: publishing behind an edge proxy, with backup, restore, update and the
+    removal of a review
+  - This closes two open items of the entry below: focus lost after "Show every game" and on
+    buttons that wait, and "Load more" during a refresh
+- Decisions not dictated by the spec:
+  - A demo account is one whose email and username both match. The seed skips a demo user it
+    cannot match, for reviews and library alike, instead of aborting
+  - Only a `RUNNING` run takes progress counts, and a progress write that fails is logged without
+    ending the sync
+  - A button that waits takes `aria-disabled` instead of `disabled`, so it stays focusable
+  - A press during a refresh is sent when the refresh ends, once; not if the refresh failed, found
+    no further page, or the catalog changed to another list meanwhile
+  - A page of results the person asked for moves the focus to its first item, even when "Load
+    more" stays; scrolling loads nothing while the button has the focus
+  - The catalog's screen-reader-only heading is on screen while it has the focus
+- Dependencies added (name@version): none
+- Verification (command → result):
+  - `api/`: `npm test` (144 tests), `typecheck`, `lint`, `build`,
+    `prettier --check --end-of-line auto .` → pass
+  - `web/`: the same five → pass, 145 tests
+  - `test/seed.e2e-spec.ts` and `test/sync-runs.e2e-spec.ts` against PostgreSQL 17, without Redis
+    (a temporary config set a placeholder `REDIS_URL`) → 16 of 16
+  - The code changes have tests that failed before them, except the heading on screen, which was
+    seen failing and then passing in the browser
+  - Seed CLI on a throwaway PostgreSQL 17 database → "created 2 demo users, 16 demo reviews and
+    20 demo library entries."; again → 0, 0 and 0. With `demo_ana` taken by another account → 1,
+    8 and 10, and the line about the skipped demo user
+  - `docs/DEPLOY.md`, database work only, on a local PostgreSQL 17: the removal SQL (rolled
+    back), the backup, the trial restore and the real restore → as described. After the final
+    review: the removal SQL with the review's own game (1 row) and another game's slug (0 rows), the
+    restore command with the database present and absent, and the restore block with a stubbed `dc`
+    whose `pg_restore` fails → `up` not run
+  - Chrome, a build of the web app against a fake API, at 360 and 1280 px, for part of the flows:
+    sign-in and sign-up, "Load more" in the catalog, "Show every game", the latest-reviews note,
+    and "Load more" on reviews and in the library (these two before its last change); all before
+    the change for a press during a refresh
+- Known limitations / open questions:
+  - Not run: the e2e tests that need Redis (the ones that run a sync among them), Docker and CI
+  - `docs/DEPLOY.md` has not been followed on a server: Compose, PostgreSQL 18, Caddy, the nginx
+    restart and the edge network are untried
+  - A demo review or library entry removed in the app comes back on the next seed
+  - Web: not run against the real API; no Firefox, Safari, touch device or screen reader
+  - Web: "Load more" pressed during a refresh that then fails asks for no page and has to be
+    pressed again
+  - Web: "Try again" after a failed first load still drops the focus on the body
+
+---
+
+### Fixes after 1.0.0 — 2026-12-26 to 2026-12-27
+- Status: done; the open items are listed below
+- Built:
+  - Dependency upgrades for the high and critical advisories in `api/` and `web/`
+  - 400 instead of 500 for a NUL character in request input; the longest title cursor accepted
+  - Logout and reuse detection revoke a rotation in flight (advisory lock per token family,
+    `docs/adr/0004`)
+  - The database closes after requests and jobs in flight end; the worker drains its job first
+  - A sync that skips games and writes none is recorded as `FAILED`
+  - `.gitattributes` (LF everywhere) with a repository rule; the e2e global setup runs on Windows
+  - Docs corrected: rate limits are per IP or email and per route and count successful logins;
+    the 409 on registration is an accepted risk (`docs/SECURITY-REVIEW.md`)
+  - Web, session: the token and the account change together, so a tab never shows one account
+    while sending another's token, and a late answer is not written into the next account's data;
+    login, refresh and logout run one at a time across tabs (Web Locks, `docs/adr/0004`); only a
+    401 or 403 from a refresh ends the session; a sign-in that fails after the login ends the
+    session it opened; a sign-up whose login fails says the account exists; a failed sign-out is
+    reported, with a retry
+  - Web, search and navigation: a one-letter search no longer shows an error; the field keeps a
+    space typed before a pause; a pending search no longer pulls the visitor back from another
+    page; a letter typed while a search opens the catalog is kept; a new page opens at its top;
+    automatic "load more" no longer cancels a refresh of the list; a capital letter in a game or
+    profile address reads as not found; the header stays above a page transition; opening a game
+    in a new tab no longer makes the wrong card morph later
+  - Web, library and forms: a failed background refresh keeps the page and the draft; the library
+    control shows only what the API answered or the change on its way, and its error does not
+    follow into the next account; the save toast reports a failure among overlapping saves;
+    keyboard focus is kept after publishing, deleting or removing; a refused submit focuses the
+    first field at fault; a search that finds nothing is announced
+  - Web, layout: form controls have an edge at 3:1 (`--color-control`, `docs/DESIGN.md`); the
+    sticky header no longer hides what takes the focus; "Sign up" stays out of the header on
+    phones; the account menu no longer injects a style the CSP blocks
+- Decisions not dictated by the spec:
+  - react-router 8.5 deprecates its `viewTransition` prop, so transitions use React's
+    `<ViewTransition>`; back and forward navigations no longer animate
+  - A search is sent with `flushSync`, so the catalog it opens does not animate: what was typed
+    while a view transition captured the old page was lost
+  - New pages scroll to the top through a hook, not `<ScrollRestoration>`, which saves positions
+    in `sessionStorage` and answers the skip link with the first page's position
+  - A refresh that returns another account switches the tab to that account
+  - The account menu is not modal, so the page can scroll while it is open
+- Dependencies added (name@version): none. Upgraded: @nestjs/swagger@12.2.0,
+  react-router@8.5.5, vite@8.4.6 (web). Overrides: `prisma > mysql2` 3.27.0,
+  `@prisma/config > effect` 3.22.6, `bullmq > semver` 7.8.6
+- Verification (command → result):
+  - `npm test`, `typecheck`, `lint`, `build`, `prettier --check --end-of-line auto .` → pass in
+    both packages; 142 unit tests in `api/` (run on 2026-12-26; no file in `api/` changed since),
+    106 in `web/` (2026-12-27)
+  - `test/refresh-token-race.e2e-spec.ts` against PostgreSQL 17, without Redis → 2 of 2
+  - Fresh clone with `core.autocrlf=true` → no file with CRLF
+  - `npm audit --omit=dev` → no high or critical; `api/` keeps 4 moderate, `web/` none
+  - Web: each fix has a test that failed before it, except the header above a transition, which
+    jsdom cannot show
+  - Chrome, a build of the web app against a fake API, for part of the fixes: a pending search is
+    dropped when a game or the home page is opened; focus after publishing and deleting a review
+    and after an empty submit; focus under the sticky header; "Sign up" at 360 px; no violation
+    from the account menu under the CSP of `nginx/default.conf.template`
+- Known limitations / open questions:
+  - No Redis and no Docker on this machine: the e2e tests that need Redis (every one that boots
+    the app, among others) did not run, and no image was built
+  - A manual sync still waiting in the queue when the worker starts is marked interrupted and
+    then skipped
+  - If closing a run fails, it stays `RUNNING` and blocks new syncs until the worker restarts
+  - The curated list schema accepts an empty list, and such a run ends `SUCCEEDED` with 0 games
+  - No test covers the id tie-breaker of the review, library and sync run lists
+  - Web: not run against the real API or the nginx container; no Firefox, Safari, touch device,
+    screen reader, axe or Lighthouse. Not seen in a browser at all: the header above a transition
+    and the letter typed while a search opens the catalog
+  - Web: `/` focuses the search and cannot be turned off or remapped (WCAG 2.1.4, level A).
+    The owner chose to keep it (2026-12-31)
+  - Web: without Web Locks, two tabs refreshing at once still end the session, and a refresh in
+    flight can bring a signed-out tab back until its next refresh
+  - Web: login, refresh and logout have no timeout of their own, so one that hangs holds up the
+    others in every tab
+  - Web: once a refresh fails near the end of an access token, each new request tries again at
+    once, whatever `Retry-After` says, which can use up the refresh limit
+  - Web: a session that could not be restored on page load is retried by the 30-second timer, not
+    by the next request
+  - Web: if `/auth/me` and the logout that follows it both fail, the sign-in form reports an error
+    while the cookie stays, and a reload is signed in
+  - Web: the "Sign-out failed" alert cannot be dismissed, and its retry shows no progress
+  - Web: sign-in, sign-up and sign-out navigate when the API answers, and can move a visitor who
+    has already left the page
+  - Web: a search typed on a game page opens the catalog and drops a half-written review; a key
+    typed in the search field while another page is opening is dropped
+  - Web: a change of account in a tab drops a half-written review without saying why
+  - Web: a background refresh that fails says nothing, even a 404 for a game or profile that is
+    gone
+  - Web: two library changes in flight can leave the older answer on screen if the read that
+    follows fails
+  - Web: "Load more" on reviews and in the library, pressed while the list is refreshing, cancels
+    the refresh
+  - Web: changing the sort with the catalog scrolled can jump up while the new list loads
+  - Web: an address typed by hand with a `q` over 64 characters or a malformed `genre` shows an
+    error box
+  - Web: pressing Enter in the field at fault of a sign-in or sign-up form does not announce its
+    error
+  - Web: focus can still be lost after "Show every game", and on "Load more", "Sign in" and
+    "Create account", which are disabled while they wait
+  - Web: the empty segments of the display-only rating bar are at about 1.1:1; the bar is hidden
+    from screen readers and the number is written next to it
+  - Web: one test in `LibraryStatusControl.test.tsx` waits a fixed 10 ms
+
+---
+
 ### P10 — Documentation and release — 2026-11-03
 - Status: done, except the `v1.0.0` tag, which the author creates
 - Built:

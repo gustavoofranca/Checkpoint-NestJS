@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { Link } from 'react-router';
 import { reviewsQuery } from '../api/queries';
 import { formatDate } from '../lib/format';
@@ -9,6 +10,7 @@ import { RatingBar } from './RatingBar';
 
 export function ReviewList({ slug }: { slug: string }) {
   const reviews = useInfiniteQuery(reviewsQuery(slug));
+  const items = useRef<HTMLUListElement>(null);
 
   if (reviews.isPending) {
     return (
@@ -19,7 +21,7 @@ export function ReviewList({ slug }: { slug: string }) {
       </ul>
     );
   }
-  if (reviews.isError && !reviews.isFetchNextPageError) {
+  if (reviews.isLoadingError) {
     return <ErrorState error={reviews.error} onRetry={() => void reviews.refetch()} />;
   }
   const list = reviews.data.pages.flatMap((page) => page.data);
@@ -30,7 +32,7 @@ export function ReviewList({ slug }: { slug: string }) {
   }
   return (
     <>
-      <ul className="flex flex-col gap-3">
+      <ul ref={items} className="flex flex-col gap-3">
         {list.map((review) => (
           <li key={review.id} className="rounded-card border border-border bg-surface p-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
@@ -50,15 +52,14 @@ export function ReviewList({ slug }: { slug: string }) {
           </li>
         ))}
       </ul>
-      {reviews.isFetchNextPageError && (
-        <div className="mt-4">
-          <ErrorState error={reviews.error} onRetry={() => void reviews.fetchNextPage()} />
-        </div>
-      )}
       <LoadMore
-        hasMore={reviews.hasNextPage && !reviews.isFetchNextPageError}
-        loading={reviews.isFetchingNextPage}
-        onLoad={() => void reviews.fetchNextPage()}
+        list={items}
+        hasMore={reviews.hasNextPage}
+        loading={reviews.isFetching}
+        loadingNext={reviews.isFetchingNextPage}
+        refreshFailed={reviews.isRefetchError}
+        error={reviews.isFetchNextPageError ? reviews.error : null}
+        onLoad={() => void reviews.fetchNextPage({ cancelRefetch: false })}
       />
     </>
   );

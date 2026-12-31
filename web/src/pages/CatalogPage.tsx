@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { gamesQuery, genresQuery, type CatalogFilters } from '../api/queries';
 import type { GameSort } from '../api/types';
@@ -8,6 +9,7 @@ import { ErrorState } from '../components/ErrorState';
 import { FeaturedRow } from '../components/FeaturedRow';
 import { GameCard, GameCardSkeleton } from '../components/GameCard';
 import { LoadMore } from '../components/LoadMore';
+import { focusItem, handOnFocus } from '../lib/focus';
 import { useDocumentTitle } from '../lib/use-document-title';
 
 const SORTS: readonly { value: GameSort; label: string }[] = [
@@ -18,15 +20,27 @@ const SORTS: readonly { value: GameSort; label: string }[] = [
 
 const GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
+// The API refuses a search shorter than this (ListGamesQueryDto), so until then there is none.
+const MIN_QUERY_LENGTH = 2;
+
 function readFilters(params: URLSearchParams): CatalogFilters {
   const sort = SORTS.find((option) => option.value === params.get('sort'))?.value ?? 'newest';
-  return { q: params.get('q') ?? '', genre: params.get('genre') ?? '', sort };
+  const q = (params.get('q') ?? '').trim();
+  // Counted as the API counts: in code points, and without the variation selector that follows
+  // some emoji (a red heart is two code points and one character).
+  const length = Array.from(q.replace(/\uFE0E|\uFE0F/g, '')).length;
+  return {
+    q: length < MIN_QUERY_LENGTH ? '' : q,
+    genre: params.get('genre') ?? '',
+    sort,
+  };
 }
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   useDocumentTitle(filters.q === '' ? null : `“${filters.q}”`);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   // Filters live in the URL; changing one replaces the history entry instead of adding one.
   const update = (name: 'genre' | 'sort', value: string) => {
@@ -46,11 +60,20 @@ export function CatalogPage() {
 
   return (
     <>
-      <h1 className="sr-only">Game catalog</h1>
+      {/* On screen while it holds the focus, so that the ring shows. Out of the flow and in the
+          page's top padding: nothing under it moves. */}
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="font-display sr-only rounded-control text-sm font-bold focus:not-sr-only focus:absolute focus:-mt-5 sm:focus:-mt-6"
+      >
+        Game catalog
+      </h1>
       {filters.q === '' && filters.genre === '' && <FeaturedRow />}
       <Filters filters={filters} onChange={update} />
       <Games
         filters={filters}
+        heading={heading}
         onClearSearch={() => {
           setParams(new URLSearchParams());
         }}
@@ -114,7 +137,7 @@ function Filters({ filters, onChange }: FiltersProps) {
           onChange={(event) => {
             onChange('sort', event.target.value);
           }}
-          className="h-9 rounded-control border border-border bg-surface px-2 text-sm text-text hover:border-muted"
+          className="h-9 rounded-control border border-control bg-surface px-2 text-sm text-text hover:border-muted"
         >
           {SORTS.map((option) => (
             <option key={option.value} value={option.value}>
@@ -127,51 +150,117 @@ function Filters({ filters, onChange }: FiltersProps) {
   );
 }
 
-function Games({ filters, onClearSearch }: { filters: CatalogFilters; onClearSearch: () => void }) {
+// Every state of the list is drawn inside this, so the live region stays on the page while what is
+// under it changes: screen readers announce a list that comes up empty.
+function Results({ empty, children }: { empty?: ReactNode; children?: ReactNode }) {
+  return (
+    <>
+      <div role="status">{empty}</div>
+      {children}
+    </>
+  );
+}
+
+interface GamesProps {
+  filters: CatalogFilters;
+  // The page's heading, where the focus waits for results that are still on their way.
+  heading: RefObject<HTMLHeadingElement | null>;
+  onClearSearch: () => void;
+}
+
+function Games({ filters, heading, onClearSearch }: GamesProps) {
   const games = useInfiniteQuery(gamesQuery(filters));
+  const grid = useRef<HTMLUListElement>(null);
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  const awaited = useRef(false);
+
+  // The results "Show every game" was waiting for are in. Not if the visitor has moved on.
+  useLayoutEffect(() => {
+    if (!awaited.current || games.isPending) {
+      return;
+    }
+    awaited.current = false;
+    if (document.activeElement !== heading.current) {
+      return;
+    }
+    if (tryAgain.current !== null) {
+      tryAgain.current.focus();
+    } else {
+      focusItem(grid.current, 0);
+    }
+  });
+
+  // "Show every game" leaves as soon as it works. Its focus goes to the first result, or to the
+  // heading until there is one.
+  const toResults = () => {
+    if (!focusItem(grid.current, 0)) {
+      awaited.current = true;
+      heading.current?.focus();
+    }
+  };
 
   if (games.isPending) {
     return (
-      <ul className={GRID} aria-busy>
-        {Array.from({ length: 8 }, (_, index) => (
-          <GameCardSkeleton key={index} />
-        ))}
-      </ul>
+      <Results>
+        <ul className={GRID} aria-busy>
+          {Array.from({ length: 8 }, (_, index) => (
+            <GameCardSkeleton key={index} />
+          ))}
+        </ul>
+      </Results>
     );
   }
-  // A failed "load more" keeps the pages already shown; only a failed first page replaces them.
-  if (games.isError && !games.isFetchNextPageError) {
-    return <ErrorState error={games.error} onRetry={() => void games.refetch()} />;
+  // Only a failed first page has nothing to show; a failed refresh or "load more" keeps the pages.
+  if (games.isLoadingError) {
+    return (
+      <Results>
+        <ErrorState error={games.error} onRetry={() => void games.refetch()} retryRef={tryAgain} />
+      </Results>
+    );
   }
 
   const list = games.data.pages.flatMap((page) => page.data);
   if (list.length === 0) {
+    const title =
+      filters.q === '' ? 'No games in this genre yet' : `No save data for “${filters.q}”`;
     return (
-      <EmptyState
-        title={filters.q === '' ? 'No games in this genre yet' : `No save data for “${filters.q}”`}
-      >
-        <Button onClick={onClearSearch}>Show every game</Button>
-      </EmptyState>
+      <Results
+        empty={
+          <EmptyState title={title}>
+            <Button
+              ref={(element) => () => {
+                handOnFocus(element, toResults);
+              }}
+              onClick={onClearSearch}
+            >
+              Show every game
+            </Button>
+          </EmptyState>
+        }
+      />
     );
   }
   return (
-    <>
-      <ul className={GRID}>
+    <Results>
+      <ul ref={grid} className={GRID}>
         {list.map((game) => (
           <GameCard key={game.id} game={game} />
         ))}
       </ul>
-      {games.isFetchNextPageError && (
-        <div className="mt-6">
-          <ErrorState error={games.error} onRetry={() => void games.fetchNextPage()} />
-        </div>
-      )}
+      {/* Waits for any fetch of the list, not only of a next page: a page asked for while the
+          cached ones are being refreshed would only join the refresh. Keyed by the list, so a
+          press that is still waiting is not carried to another one. */}
       <LoadMore
+        key={JSON.stringify(filters)}
         automatic
-        hasMore={games.hasNextPage && !games.isFetchNextPageError}
-        loading={games.isFetchingNextPage}
-        onLoad={() => void games.fetchNextPage()}
+        list={grid}
+        hasMore={games.hasNextPage}
+        loading={games.isFetching}
+        loadingNext={games.isFetchingNextPage}
+        refreshFailed={games.isRefetchError}
+        error={games.isFetchNextPageError ? games.error : null}
+        onLoad={() => void games.fetchNextPage({ cancelRefetch: false })}
       />
-    </>
+    </Results>
   );
 }

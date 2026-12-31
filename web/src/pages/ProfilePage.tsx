@@ -1,5 +1,6 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/api-error';
 import { libraryQuery, profileQuery } from '../api/queries';
@@ -23,8 +24,12 @@ export function ProfilePage() {
   if (profile.isPending) {
     return <div aria-busy className="skeleton h-40 rounded-card border border-border" />;
   }
-  if (profile.isError) {
-    if (profile.error instanceof ApiError && profile.error.isNotFound) {
+  if (profile.isLoadingError) {
+    // 400 is the API refusing the username itself (a capital letter, say): nobody can have it.
+    if (
+      profile.error instanceof ApiError &&
+      (profile.error.isNotFound || profile.error.status === 400)
+    ) {
       return <NotFoundPage />;
     }
     return <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />;
@@ -48,9 +53,17 @@ function ProfileView({ profile, own }: { profile: Profile; own: boolean }) {
       </header>
 
       <section aria-labelledby="recent-reviews" className="flex flex-col gap-3">
-        <h2 id="recent-reviews" className="font-display text-lg font-bold">
-          Recent reviews
-        </h2>
+        <div>
+          <h2 id="recent-reviews" className="font-display text-lg font-bold">
+            Recent reviews
+          </h2>
+          {/* The API lists only the latest ones (PublicProfileDto): say so when there are more. */}
+          {profile.reviewCount > profile.latestReviews.length && (
+            <p className="mt-1 text-sm text-muted tabular-nums">
+              {`Showing the latest ${String(profile.latestReviews.length)} of ${String(profile.reviewCount)} reviews.`}
+            </p>
+          )}
+        </div>
         {profile.latestReviews.length === 0 ? (
           <EmptyState title={own ? 'You have not reviewed a game yet' : 'No reviews yet'}>
             {own && (
@@ -128,10 +141,11 @@ function Library() {
 
 function LibraryList({ status }: { status: LibraryStatus }) {
   const library = useInfiniteQuery(libraryQuery(status));
+  const items = useRef<HTMLUListElement>(null);
   if (library.isPending) {
     return <div aria-busy className="skeleton h-24 rounded-card border border-border" />;
   }
-  if (library.isError && !library.isFetchNextPageError) {
+  if (library.isLoadingError) {
     return <ErrorState error={library.error} onRetry={() => void library.refetch()} />;
   }
   const entries = library.data.pages.flatMap((page) => page.data);
@@ -144,7 +158,7 @@ function LibraryList({ status }: { status: LibraryStatus }) {
   }
   return (
     <>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul ref={items} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {entries.map((entry) => (
           <li key={entry.game.id}>
             <Link
@@ -164,15 +178,14 @@ function LibraryList({ status }: { status: LibraryStatus }) {
           </li>
         ))}
       </ul>
-      {library.isFetchNextPageError && (
-        <div className="mt-4">
-          <ErrorState error={library.error} onRetry={() => void library.fetchNextPage()} />
-        </div>
-      )}
       <LoadMore
-        hasMore={library.hasNextPage && !library.isFetchNextPageError}
-        loading={library.isFetchingNextPage}
-        onLoad={() => void library.fetchNextPage()}
+        list={items}
+        hasMore={library.hasNextPage}
+        loading={library.isFetching}
+        loadingNext={library.isFetchingNextPage}
+        refreshFailed={library.isRefetchError}
+        error={library.isFetchNextPageError ? library.error : null}
+        onLoad={() => void library.fetchNextPage({ cancelRefetch: false })}
       />
     </>
   );

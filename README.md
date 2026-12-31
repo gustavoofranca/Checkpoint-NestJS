@@ -72,9 +72,9 @@ docker compose -f docker-compose.prod.yml --profile seed run --rm seed
 ```
 
 The first command builds the images, applies the migrations and starts PostgreSQL, Redis, the
-API, the worker and the web app. The second loads the bundled Steam snapshot, two demo accounts
-and their reviews; it prints `Seeded 211 games and 12 genres; created 2 demo users and 16 demo
-reviews.` and is safe to run again.
+API, the worker and the web app. The second loads the bundled Steam snapshot and two demo
+accounts with their reviews and libraries; it prints `Seeded 211 games and 12 genres; created 2
+demo users, 16 demo reviews and 20 demo library entries.` and is safe to run again.
 
 | URL | What |
 | --- | --- |
@@ -90,6 +90,8 @@ docker compose -f docker-compose.prod.yml run --rm api node dist/cli/promote-adm
 
 `docker compose -f docker-compose.prod.yml down` stops everything; add `--volumes` to delete the
 data.
+
+To publish it on a server behind an existing Caddy, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 For development, the API and the web app run on the host with Node 24, against PostgreSQL and
 Redis from `docker compose up -d postgres redis` (the comments in [.env.example](.env.example)
@@ -187,9 +189,10 @@ cd api && npm run test:cov   # unit and e2e tests, against PostgreSQL and Redis 
 cd web && npm test           # tests in jsdom
 ```
 
-The API has 396 tests: unit tests beside the code, and e2e tests that go through HTTP against a
-real PostgreSQL and Redis. Coverage is 98.05% of lines and 86.28% of branches, with 85% enforced
-for both. The web app has 15 tests (components, the session store and error handling). CI also runs lint, type checks, `npm audit`, a
+The API has unit tests beside the code, and e2e tests that go through HTTP against a real
+PostgreSQL and Redis. At 1.0.0 there were 396, covering 98.05% of lines and 86.28% of branches;
+85% is enforced for both. The web app has 145 tests (components, pages, the session store, data
+hooks, the save indicator and error handling). CI also runs lint, type checks, `npm audit`, a
 secret scan, CodeQL, a drift check of the committed OpenAPI document and a build of both
 production images. How the tests are organised: [api/test/README.md](api/test/README.md).
 
@@ -212,13 +215,14 @@ seconds (served by Redis). On the seed dataset, on an Intel Core i5-1240P:
 
 Passwords are hashed with Argon2id; access tokens are short-lived and refresh tokens rotate with
 reuse detection. Every input is validated and every protected route has authorization tests.
-Credential routes are rate limited and fail closed. The web app runs under a strict Content
-Security Policy, with no token in `localStorage`. The production containers run as non-root on
-read-only file systems, and the API connects to PostgreSQL with a role that cannot change the
-schema. Logs redact credentials. The rules are in [docs/SECURITY.md](docs/SECURITY.md), and the
-rule-by-rule review with the enforcing code and the proving test is in
-[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). To report a vulnerability, see
-[SECURITY.md](SECURITY.md).
+Rate limits are counted per client IP and per route, not as one total per client; credential
+routes have stricter ones and fail closed, and login and register are also counted per email. The
+web app runs under a strict Content Security Policy, with no token in `localStorage`. The
+production containers run as non-root on read-only file systems, and the API connects to
+PostgreSQL with a role that cannot change the schema. Logs redact credentials. The rules are in
+[docs/SECURITY.md](docs/SECURITY.md), and the rule-by-rule review with the enforcing code and the
+proving test is in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). To report a vulnerability,
+see [SECURITY.md](SECURITY.md).
 
 ## Decisions
 
@@ -252,9 +256,15 @@ author reviewed each phase before it was merged. The log of each phase is in
 - Search is a substring match on the title, not a ranked full-text search.
 - The worker is a single process; running two would need a different way to recover runs cut
   short.
-- Five failed logins lock an account's login for 15 minutes, which someone else can trigger on
-  purpose ([ADR 0008](docs/adr/0008-rate-limiting.md)).
+- An email address gets five login requests in 15 minutes, successful ones included; the next one
+  blocks its login for 15 minutes, which someone else can trigger on purpose
+  ([ADR 0008](docs/adr/0008-rate-limiting.md)).
+- Registration answers 409 for a taken email or username, so anyone can find out whether an email
+  has an account. Accepted: closing it needs email verification, and the API sends no email
+  ([security review](docs/SECURITY-REVIEW.md#accepted-risks)).
 - Admin actions have no UI; they are API only.
+- In the web app, `/` focuses the search and the shortcut cannot be turned off (WCAG 2.1.4). The
+  other open items are in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## License
 

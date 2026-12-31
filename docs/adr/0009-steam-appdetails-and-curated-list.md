@@ -37,7 +37,9 @@ soundtracks and delisted apps.
   After the last retry Steam counts as unavailable and the run stops as FAILED rather than marking
   every remaining game broken.
 - **Per-game failures** (no store data, invalid payload, not a game, unknown image host) are counted
-  in `gamesFailed` and skipped; one bad game never fails the run.
+  in `gamesFailed` and skipped; one bad game does not fail the run. A run that skips games and
+  writes none ends as FAILED, so it does not count as a success for the stale-catalog alert
+  (`docs/adr/0011`).
 - **Offline seed.** The same normalization built `steam-snapshot.json`, which the seed loads, so
   development and CI never call Steam.
 

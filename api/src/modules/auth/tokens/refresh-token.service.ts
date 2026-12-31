@@ -46,9 +46,10 @@ export class RefreshTokenService {
       if (current === null) {
         return { outcome: 'rejected' };
       }
+      await this.lockFamily(tx, current.familyId);
 
-      // Claims the token atomically. With two concurrent refreshes, PostgreSQL makes the second
-      // UPDATE wait for the first and then re-check the WHERE clause, so only one can match.
+      // Claims the token atomically: of two concurrent refreshes, the second one gets here after
+      // the first committed, and the WHERE clause no longer matches.
       const claimed = await tx.refreshToken.updateMany({
         where: { id: current.id, revokedAt: null, expiresAt: { gt: now } },
         data: { revokedAt: now },
@@ -80,8 +81,18 @@ export class RefreshTokenService {
     if (token === null) {
       return undefined;
     }
-    await this.revokeFamily(this.prisma, token.familyId, new Date());
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockFamily(tx, token.familyId);
+      await this.revokeFamily(tx, token.familyId, new Date());
+    });
     return token.userId;
+  }
+
+  // One rotation or revocation per family at a time, until its transaction ends. Under READ
+  // COMMITTED a revocation running beside a rotation does not see the successor that is not
+  // committed yet, and would leave it usable (docs/adr/0004).
+  private async lockFamily(tx: Db, familyId: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${familyId}, 0))`;
   }
 
   // Fresh read: under READ COMMITTED it sees a revocation committed by a concurrent rotation.

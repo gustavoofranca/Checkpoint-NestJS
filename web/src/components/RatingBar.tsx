@@ -91,8 +91,8 @@ export function RatingInput({ value, onChange, describedBy }: RatingInputProps) 
             />
             <span
               aria-hidden
-              className={`block h-3 w-9 rounded-[3px] transition-colors duration-100 ease-out ${
-                index <= shown ? 'bg-accent' : 'bg-raised'
+              className={`block h-3 w-9 rounded-[3px] border transition-colors duration-100 ease-out ${
+                index <= shown ? 'border-accent bg-accent' : 'border-control bg-raised'
               }`}
               style={{ transitionDelay: `${String((index - 1) * 20)}ms` }}
             />

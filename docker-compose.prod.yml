@@ -122,12 +122,15 @@ services:
   worker:
     <<: *app
     command: ['node', 'dist/worker.js']
+    # On stop, the worker finishes the sync in progress. A full one takes about 7 minutes; Docker
+    # kills it after 10 s by default. With no sync running, it stops at once.
+    stop_grace_period: 10m
     # No HTTP server in the worker: the image's health check does not apply.
     healthcheck:
       disable: true
 
-  # Loads the bundled Steam snapshot, the two demo accounts and their reviews, then exits. Safe to
-  # run again. Only on demand, for a local or demo stack:
+  # Loads the bundled Steam snapshot and the two demo accounts with their reviews and libraries,
+  # then exits. Safe to run again. Only on demand, for a local or demo stack:
   #   docker compose -f docker-compose.prod.yml --profile seed run --rm seed
   seed:
     image: checkpoint-api

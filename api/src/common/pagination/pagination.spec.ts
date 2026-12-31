@@ -20,6 +20,7 @@ describe('cursor', () => {
     ['JSON of the wrong shape', encodeCursor({ key: 1, id: 'not-a-uuid' })],
     ['a truncated cursor', encodeCursor({ key: 'hades', id: ID }).slice(0, 10)],
     ['an empty string', ''],
+    ['a NUL character in a value', encodeCursor({ key: 'ha\0des', id: ID })],
   ])('rejects %s with 400', (_, cursor) => {
     expect(() => decodeCursor(cursor, schema)).toThrow(new BadRequestException(INVALID_CURSOR));
   });

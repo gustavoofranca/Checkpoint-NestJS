@@ -11,6 +11,8 @@
   --color-surface: #131318;
   --color-raised: #1b1b22;
   --color-border: #26262f;
+  /* The edge of a form control, which has to be seen to be used: 3:1 on the page and on cards. */
+  --color-control: #616170;
   --color-text: #ededf2;
   --color-muted: #9a9aab;
   --color-accent: #c8f031;
@@ -115,14 +117,27 @@
     outline-offset: 2px;
   }
 
+  /* The sticky header (56 px and its border) covers the top of the window: what takes the focus in
+     the page is scrolled to below it (WCAG 2.4.11). A margin on the target rather than scroll
+     padding on the document, which would count the header's own fields as hidden too and jump to
+     the top when the search is focused. */
+  main :focus {
+    scroll-margin-top: 4rem;
+  }
+
   /* Cross-fade between pages; the game art keeps its own name and morphs from card to header. */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
+  ::view-transition-old(.page),
+  ::view-transition-new(.page) {
     animation-duration: 180ms;
   }
   ::view-transition-group(*) {
     animation-duration: 250ms;
     animation-timing-function: var(--ease-out);
+  }
+  /* The sticky header stays on top: the pages under it are snapshots of their own, painted over
+     anything left in the root snapshot. */
+  ::view-transition-group(site-header) {
+    z-index: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {

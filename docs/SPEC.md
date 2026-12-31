@@ -88,6 +88,10 @@ An invalid cursor returns 400. No offset pagination and no total counts.
 
 Login and register failures must not reveal whether an email is registered.
 
+Accepted risk: registration does not fully meet this. A taken email or username answers 409 with
+one message, but usernames are public (`GET /users/:username`), so a 409 for a free username means
+the email is registered. Closing it needs email verification, and email sending is a non-goal.
+
 ### Catalog
 
 | Method | Path | Auth | Notes |
@@ -145,7 +149,8 @@ own review. Keep it that way.
 - One request at a time, with a delay between requests that stays well under the limit, and
   exponential backoff with a retry cap on 429 and 5xx.
 - Each response is validated with a schema before use. Invalid or missing entries are counted
-  in `gamesFailed` and skipped; one bad game never fails the run.
+  in `gamesFailed` and skipped; one bad game does not fail the run. A run that skips games and
+  writes none ends as `FAILED`.
 - Upsert by `steamAppId`. Genres are upserted by name.
 - When the run ends, the catalog cache is invalidated.
 - A seed command loads a bundled snapshot so the project works offline and in CI without

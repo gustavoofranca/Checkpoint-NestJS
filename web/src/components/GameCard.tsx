@@ -1,3 +1,4 @@
+import { useState, ViewTransition } from 'react';
 import { Link } from 'react-router';
 import type { GameSummary } from '../api/types';
 import { formatPrice } from '../lib/format';
@@ -19,6 +20,9 @@ interface GameCardProps {
 
 export function GameCard({ game, featured = false }: GameCardProps) {
   const price = formatPrice(game);
+  // Only the card being opened takes the shared name: the same game can be in the top rated row
+  // and in the grid, and a transition name must be unique on the page.
+  const [opening, setOpening] = useState(false);
   return (
     <li
       className={`group overflow-hidden rounded-card border border-border bg-surface transition-colors duration-150 ease-out hover:border-muted ${
@@ -27,20 +31,30 @@ export function GameCard({ game, featured = false }: GameCardProps) {
     >
       <Link
         to={`/games/${game.slug}`}
-        viewTransition
+        onClick={(event) => {
+          // With a modifier held the game opens in another tab or window: this page stays.
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            setOpening(true);
+          }
+        }}
         className="block focus-visible:outline-offset-[-2px]"
       >
         <div className="overflow-hidden">
-          <img
-            src={game.headerImageUrl}
-            alt=""
-            width={HEADER_WIDTH}
-            height={HEADER_HEIGHT}
-            loading={featured ? 'eager' : 'lazy'}
-            decoding="async"
-            style={{ viewTransitionName: artTransitionName(game.slug) }}
-            className="aspect-[460/215] h-auto w-full bg-raised object-cover transition-transform duration-200 ease-out group-hover:scale-[1.04]"
-          />
+          <ViewTransition
+            name={opening ? artTransitionName(game.slug) : 'auto'}
+            default="none"
+            share="auto"
+          >
+            <img
+              src={game.headerImageUrl}
+              alt=""
+              width={HEADER_WIDTH}
+              height={HEADER_HEIGHT}
+              loading={featured ? 'eager' : 'lazy'}
+              decoding="async"
+              className="aspect-[460/215] h-auto w-full bg-raised object-cover transition-transform duration-200 ease-out group-hover:scale-[1.04]"
+            />
+          </ViewTransition>
         </div>
         <div className="flex flex-col gap-2 p-3">
           <h2 className="truncate text-sm font-semibold" title={game.title}>
